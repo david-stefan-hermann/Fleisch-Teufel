@@ -27,7 +27,7 @@ vi.mock('@/features/desktop/frame/PhoneView', () => ({
 vi.mock('@/features/desktop/shared/WeightDialog', () => ({ WeightDialog: () => null }));
 vi.mock('@/features/desktop/frame/CommandPalette', () => ({ CommandPalette: () => null }));
 vi.mock('@/components/AddSheet', () => ({ useAddSheet: () => ({ open: () => {} }) }));
-vi.mock('@/app/session', () => ({ useDb: () => ({}) }));
+vi.mock('@/app/session', () => ({ useDb: () => ({}), useFeatures: () => ({ bolus: false }) }));
 vi.mock('@/hooks/useDesktop', async (original) => ({
   ...(await original<object>()),
   useDesktop: () => true,
@@ -113,7 +113,14 @@ describe('the keys while a layer is open', () => {
     ['a dialog to read', '<p>Tag</p>', 1],
     ['a page of the phone', '<div data-phone-scroll><input></div>', 1],
   ])('%s: the search opens only when nothing typed can get lost, letters never', (_what, html, searches) => {
-    const a = { search: vi.fn(), log: vi.fn(), help: vi.fn(), go: vi.fn(), step: vi.fn() };
+    const a = {
+      search: vi.fn(),
+      log: vi.fn(),
+      help: vi.fn(),
+      go: vi.fn(),
+      step: vi.fn(),
+      undo: vi.fn(() => true),
+    };
     const stop = shellKeys(() => a);
     layer(html);
     const press = (key: string, ctrlKey = false) => {
@@ -122,10 +129,11 @@ describe('the keys while a layer is open', () => {
       return e;
     };
     expect(press('k', true).defaultPrevented).toBe(true);
+    press('z', true);
     for (const key of ['e', '/', '?', 'g', 'w', ',']) press(key);
     stop();
     expect(a.search).toHaveBeenCalledTimes(searches);
-    for (const f of [a.log, a.help, a.go, a.step]) expect(f).not.toHaveBeenCalled();
+    for (const f of [a.log, a.help, a.go, a.step, a.undo]) expect(f).not.toHaveBeenCalled();
   });
 });
 
@@ -187,7 +195,7 @@ describe('a page that gives way to its twin', () => {
 describe('a load with the window of the phone open', () => {
   async function load(state: object) {
     vi.resetModules();
-    const { dropLeftEntry } = await import('@/features/desktop/frame/windowEntry');
+    const { skipLeftEntries } = await import('@/features/desktop/frame/windowEntry');
     window.history.replaceState({ __TSR_index: 0, __TSR_key: 'a' }, '', '/below');
     window.history.pushState({ __TSR_index: 1, __TSR_key: 'b', ...state }, '', '/below');
     const history = createBrowserHistory();
@@ -196,8 +204,8 @@ describe('a load with the window of the phone open', () => {
     const router = createRouter({ routeTree: root.addChildren([below]), history });
     render(<RouterProvider router={router} />);
     await wait();
-    dropLeftEntry(router);
-    dropLeftEntry(router);
+    skipLeftEntries(router);
+    skipLeftEntries(router);
     await wait(80);
     const at = history.location.state.__TSR_index;
     history.destroy();

@@ -9,7 +9,7 @@ import {
   stepsEntryOf,
 } from '@ft/shared';
 import type { ExerciseEntry, ISODate } from '@ft/shared';
-import { Link } from '@tanstack/react-router';
+import { Link, type LinkProps } from '@tanstack/react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { IconTraining } from '@/components/icons';
 import type { ReactNode } from 'react';
@@ -35,6 +35,7 @@ import { logTrainings, readTrainingWeight, reorderTrainings, trainingRowKey } fr
 import { trainingEntryPin, trainingGroupPin, trainingPartPin } from '@/db/pins';
 import { packageName } from '@/db/trainingGroupDraft';
 import { deleteRecord, restoreRecord } from '@/db/write';
+import type { PhoneTarget } from '@/features/desktop/frame/shellContext';
 import { trainingTitle } from '@/features/exercise/training';
 import { TrainingChip } from '@/features/exercise/TrainingChips';
 import { TrainingSuggestions } from '@/features/exercise/TrainingSuggestions';
@@ -74,9 +75,19 @@ interface ExerciseCardProps {
   exercises: ExerciseEntry[];
   /** Copied trainings: the paste item of the head menu. */
   clipboard: TrainingClipboard | null;
+  /** Takes the pages a tap opens instead of navigating there (the desktop opens them beside the diary). */
+  onOpen?: (target: PhoneTarget) => void;
+  /** Another head and box around the same rows (the desktop's side); without it the card. */
+  frame?: (card: { total: number; action: ReactNode; children: ReactNode }) => ReactNode;
 }
 
-function ExerciseCardContent({ date, exercises, clipboard }: ExerciseCardProps) {
+function ExerciseCardContent({
+  date,
+  exercises,
+  clipboard,
+  onOpen,
+  frame = trainingCard,
+}: ExerciseCardProps) {
   const db = useDb();
   const rememberStart = useRememberLogStart();
   // Saved trainings (also deleted ones: a row keeps their name): titles, pictures and what a row pins.
@@ -129,25 +140,30 @@ function ExerciseCardContent({ date, exercises, clipboard }: ExerciseCardProps) 
       ? trainingTitle(row.entry, names).title
       : trainingGroupTitle(row.templateId, row.entries, names);
   const keys = rows.map(trainingRowKey);
-  return (
-    <Section
-      // The card head is `Section`'s (title, kcal, icons; no badge: the calorie card shows what counts).
-      title="Training"
-      meta={total > 0 && <span>{fmt0(total)} kcal</span>}
-      // [footprints] [⋯]: fetching steps stays a visible sign (H1-b declined); the menu is always there, its
-      // first item "Training eintragen".
-      action={
-        <>
-          {canFetchSteps && <StepsRefreshButton icon="footprints" />}
-          <TrainingCardMenu
-            date={date}
-            trainings={trainings}
-            yesterdayParts={yesterdayParts}
-            clipboard={clipboard}
-          />
-        </>
-      }
-    >
+  /** A tap on a link: with `onOpen` it hands the page over and the link stays where it is. */
+  const taken = (target: PhoneTarget) =>
+    onOpen &&
+    ((e: { preventDefault: () => void }) => {
+      e.preventDefault();
+      onOpen(target);
+    });
+  const linkTo = (target: PhoneTarget) => ({ ...target, onClick: taken(target) }) as LinkProps;
+  // [footprints] [⋯]: fetching steps stays a visible sign (H1-b declined); the menu is always there, its first
+  // item "Training eintragen".
+  const action = (
+    <>
+      {canFetchSteps && <StepsRefreshButton icon="footprints" />}
+      <TrainingCardMenu
+        date={date}
+        trainings={trainings}
+        yesterdayParts={yesterdayParts}
+        clipboard={clipboard}
+        onOpen={onOpen}
+      />
+    </>
+  );
+  const body = (
+    <>
       {steps && (
         <ul>
           <li data-row={steps.id}>
@@ -155,7 +171,7 @@ function ExerciseCardContent({ date, exercises, clipboard }: ExerciseCardProps) 
               deleteLabel="Schritte löschen"
               onDelete={() => void removeTrainingsWithUndo(db, [steps], 'Schritte')}
             >
-              <StepsRow entry={steps} />
+              <StepsRow entry={steps} onClick={taken({ to: '/steps/$date', params: { date } })} />
             </SwipeRow>
           </li>
         </ul>
@@ -167,7 +183,14 @@ function ExerciseCardContent({ date, exercises, clipboard }: ExerciseCardProps) 
             icon={<IconTraining className="size-4 shrink-0" aria-hidden />}
             className="mx-4 mb-4 w-auto"
           >
-            <Link to="/exercise" search={{ date }} onClick={() => rememberStart(date)}>
+            <Link
+              to="/exercise"
+              search={{ date }}
+              onClick={(e) => {
+                rememberStart(date);
+                taken({ to: '/exercise', search: { date } })?.(e);
+              }}
+            >
               Training eintragen
             </Link>
           </DashedAddButton>
@@ -192,7 +215,7 @@ function ExerciseCardContent({ date, exercises, clipboard }: ExerciseCardProps) 
                       pin={pin}
                       disabled={dragging}
                     >
-                      <EntryLink entry={e}>
+                      <EntryLink entry={e} onClick={taken(entryTarget(e.id))}>
                         <ExerciseRowBody
                           entry={e}
                           title={title}
@@ -218,11 +241,11 @@ function ExerciseCardContent({ date, exercises, clipboard }: ExerciseCardProps) 
                 >
                   <GroupRow
                     id={row.groupId}
-                    to={{
+                    to={linkTo({
                       to: '/diary-training/$groupId',
                       params: { groupId: row.groupId },
                       search: { date },
-                    }}
+                    })}
                     title={title}
                     // As a meal group: the photo, or the placeholder of a saved training that still exists.
                     leading={
@@ -253,7 +276,7 @@ function ExerciseCardContent({ date, exercises, clipboard }: ExerciseCardProps) 
                       return (
                         <GroupPart
                           key={e.id}
-                          to={{ to: '/exercise-entry/$entryId', params: { entryId: e.id } }}
+                          to={linkTo(entryTarget(e.id))}
                           swipe={{
                             deleteLabel: `${e.name} löschen`,
                             onDelete: () => void removeTrainingsWithUndo(db, [e], `„${e.name}“`),
@@ -276,9 +299,32 @@ function ExerciseCardContent({ date, exercises, clipboard }: ExerciseCardProps) 
         </SortableRows>
       )}
       {trainings.length > 0 && <TrainingSuggestions date={date} className="border-t border-border/70 pt-3" />}
+    </>
+  );
+  return frame({ total, action, children: body });
+}
+
+/** The training card: its head is `Section`'s (title, kcal, icons; no badge: the calorie card shows what counts). */
+function trainingCard({
+  total,
+  action,
+  children,
+}: {
+  total: number;
+  action: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <Section title="Training" meta={total > 0 && <span>{fmt0(total)} kcal</span>} action={action}>
+      {children}
     </Section>
   );
 }
+
+const entryTarget = (entryId: string): PhoneTarget => ({
+  to: '/exercise-entry/$entryId',
+  params: { entryId },
+});
 
 /** The title of a logged package: its own name, else the saved training's current name, else its sports. */
 export function trainingGroupTitle(
@@ -294,11 +340,20 @@ export const activitiesLabel = (entries: readonly Pick<ExerciseEntry, 'minutes'>
   `${fmtActivities(entries.length)} · ${formatDuration(entries.reduce((s, e) => s + e.minutes, 0))}`;
 
 /** A single training row: the link to its entry page. */
-function EntryLink({ entry, children }: { entry: ExerciseEntry; children: ReactNode }) {
+function EntryLink({
+  entry,
+  onClick,
+  children,
+}: {
+  entry: ExerciseEntry;
+  onClick?: (e: { preventDefault: () => void }) => void;
+  children: ReactNode;
+}) {
   return (
     <Link
       to="/exercise-entry/$entryId"
       params={{ entryId: entry.id }}
+      onClick={onClick}
       draggable={false}
       className={cn(diaryRowClass, 'select-none')}
     >

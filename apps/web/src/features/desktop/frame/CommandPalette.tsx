@@ -1,6 +1,7 @@
 import { get, N } from '@ft/shared';
 import { useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
+import { useFeatures } from '@/app/session';
 import {
   IconAdd,
   IconDate,
@@ -15,10 +16,11 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { setThemePref, useAppearance } from '@/lib/appearance';
 import { fmt0, fmtDayLong } from '@/lib/format';
 import { useToday } from '@/hooks/data';
+import { useDay } from '@/components/desktop/period';
 import { Kbd } from '@/components/desktop/Kbd';
 import { PickList, type PickItem } from '@/components/desktop/PickList';
 import { dayFrom, useFound } from './finder';
-import { pages } from './navigation';
+import { addressOf, pagesFor } from './navigation';
 import type { ShellApi } from './shellContext';
 
 /** "Suchen oder springen" (Ctrl K): pages, days ("10.12."), meals, foods and actions in one list. */
@@ -61,6 +63,7 @@ function Palette({
   const [query, setQuery] = useState('');
   const navigate = useNavigate();
   const today = useToday();
+  const { day: selected } = useDay();
   const found = useFound(query);
   const { mode } = useAppearance();
   const q = query.trim().toLowerCase();
@@ -69,6 +72,7 @@ function Palette({
     f();
   };
   const day = dayFrom(q, today);
+  const pages = pagesFor(useFeatures());
   const items: PickItem[] = [];
   if (day)
     items.push({
@@ -92,7 +96,7 @@ function Palette({
             <Kbd>{p.key.toUpperCase()}</Kbd>
           </>
         ),
-        onPick: then(() => void navigate({ to: p.path, state: { tab: true } } as never)),
+        onPick: then(() => void navigate({ ...addressOf(p.path, selected), state: { tab: true } } as never)),
       });
   const actions: PickItem[] = [
     {

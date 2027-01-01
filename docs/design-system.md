@@ -227,8 +227,8 @@ the area file named above each group.
   `AnalyzingOverlay`
 - A record changed (on another device, by an undo) while an editor holds unsaved changes: `ConflictBanner`
 - A page waiting for a server request: `PageSkeleton`
-- A grey placeholder block inside a server-loaded part of a page: `Skeleton`
-- A loading or busy sign (an action or a load running): `Spinner`
+- A placeholder block in a server-loaded part of a page: `Skeleton`
+- A loading or busy sign: `Spinner`
 
 ### Figures and charts: [`design-system/figures-and-charts.md`](design-system/figures-and-charts.md)
 
@@ -242,22 +242,23 @@ the area file named above each group.
 
 ### Desktop variant: [`design-system/desktop.md`](design-system/desktop.md)
 
-- A desktop page and its grid: `DesktopPage`, `DesktopPageTools`, `DashGrid`, `DashCard`, `DashBody`
+- A desktop page and its grid: `DesktopPage`, `DesktopPageTools`, `DashGrid`, `DashCard`, `DashBody`, `PartsCard`
+- Cards of settings, their areas: `CardColumns`, `LoneCard`, `SearchNav`
 - The navigation on the left (the frame only): `SideNav`, `SideNavGroup`, `SideNavItem`, `SideNavStatus`
 - One period, day or week in the page head: `PeriodProvider`, `PeriodControls`, `HeadDate`, `DateMenu`, `DayNav`,
   `WeekNav`
-- Hour, day, week or month in a chart: `GrainSwitch`
 - A surface at a button that is no menu: `Popover`, `PopoverTrigger`, `PopoverContent`, `PopoverAnchor`
 - A figure with its course, the way to a goal: `StatTile`, `GoalTile`, `Sparkline`
-- Charts: `TimeChart`, `ColumnChart`, `CalendarHeatmap`, `HeatScale`, `RankBars`, `ChartTooltip`, `SwatchCheck`
-- A table with columns: `DataTable`
-- A selection's menu in a card head: `SelectionMenu`
+- Charts: `TimeChart`, `ColumnChart`, `CalendarHeatmap`, `HeatScale`, `RankBars`, `DayStrip`, `ChartTooltip`, `SwatchCheck`,
+  `GlucoseChart`, `GlucoseStrip`
+- A table: `DataTable`, `ListTile`, `CompareTable`; own layout: `PickTable`, `PickRow`, `WideRow`, `AddRow`, `SumRow`, `FoldButton`
 - Details of an entry: `DetailPanel`, `DetailBlock`
 - A new name or a rename in place: `NewName`, `InlineName`, `FieldCheck`
 - A place that keeps its height, a photo in a tile: `RowBox`, `PhotoStage`
-- The screen of a phone page in a window (`PhoneWindow` only): `PhoneScreen`
-- A search with matches for the keyboard: `PickList`
-- A key: `Kbd`
+- Photo files dragged in: `FileInput`, `FileDrop`, `FileDropLayer`
+- A phone page in a window (`PhoneWindow` only), in a card: `PhoneScreen`, `PageCard`, `PageTiles`
+- Big photos, amounts in a row, dragging, a selection's menu, a search with keys, lists beside an editor, layers over the
+  details: the lookup in `desktop.md`
 
 ## Rules code cannot check
 

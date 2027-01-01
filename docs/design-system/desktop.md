@@ -32,6 +32,8 @@ a chunk of its own), so the iPhone checks of the gallery never see them.
   2.429". The change is never red or green. In columns the period before stands pale and wider behind the own bars,
   which keep place, size and colour; it counts for the scale also while off.
 - **Buttons in a card** are as wide as their words and stand left.
+- **What applies at once** (a choice, a field that is left) goes through `useInTurn` (`hooks/useInTurn.ts`), one after the
+  other; `useSubmitting` would drop the second.
 - **One heading per card**: the card's head names it, nothing below repeats it.
 - **A new name** is made in place (`NewName`), a rename too (`InlineName`); no window for a name.
 - **No camera**: nothing on a desktop page says "aufnehmen", "fotografieren" or "scannen".
@@ -96,10 +98,109 @@ with `HeatScale` (a field per day), `RankBars` (ranking), `ChartTooltip` (all se
 chart shows, in the series' colour). Never an own SVG or own colours on a page. From 120 days on a day chart shows a
 line instead of columns (`HAIR_DAYS`).
 
+### Glucose over the hours of a day
+
+`GlucoseChart` (`GlucoseChart.tsx`): one curve, or many pale ones on each other with the typical one (`look: 'median'`)
+and the middle half (`band`), over minutes from the beginning of the day or of a meal; meals as columns with their
+carbohydrates, a mark for a training, the target range as a surface. `GlucoseStrip`: a day in a row of a list, all with
+the same axes. After 20 minutes without a value the line breaks (`glucoseScale.ts`): what was not measured is never
+drawn. The scale goes from 2 to at least 14 mmol/l. No colour for good or bad.
+
 ### A table
 
 `DataTable` (sort, choose, mark, swipe, subheadings, `steady`). With few rows in the period `withEarlier`
 (`earlier.tsx`) puts the rows before it below, grey; sums count the period alone. Never a `<table>` on a page.
+
+### A collection (meals, foods)
+
+`ListTile` (`ListTile.tsx`): the card with the count and ⋯, `SearchField`, a `group` slot, the folded filters (own
+limits, the page's `chips`), the plus and a `DataTable` with "Gegessen" and "Zuletzt", pinned rows first. Numeric
+columns are `numberColumn` (`listColumns.ts`); which show follows from the card's width. Search and the page's filters
+belong to the page. `rowDetail` puts a word after the name that tells equal names apart (a brand), `maxAll` limits "Alle
+auswählen", Ctrl A and a range with Shift, `keys` brings Ctrl C, Ctrl V and Delete. Only the card knows what "all" is:
+the rows left after its limits; marks that are hidden are counted in the head. `resetKey` names what the page's own
+filters are set to. Long collections are drawn in steps (`DataTable chunk`; End goes on with the last ones), and another
+search or filter starts at the top again. A row is drawn again only when what it shows changes, so `columns`, `rowKey`,
+`rowName`, `pinned` and `usage` keep their identity between renders. Never a second list card of a page's own.
+
+### A few things side by side
+
+`CompareTable` (`CompareTable.tsx`): one column per thing, one line per value with a bar against the line's highest, a
+line nobody has a value for left out, `foot` for lines of words.
+
+### The app's editor beside a list
+
+`SidePlace` (`SidePlace.tsx`): the area at the right, `--phone-w` wide, in `panel` with `panelStays`. A page takes it
+through `useSideEditor` (`features/desktop/shared/useSideEditor.tsx`), which also brings the window below 1280 px and
+the questions about unsaved changes. The keys of the list are `keys` of `ListTile` (`useListKeys`).
+
+### A table with a layout of its own
+
+`PickTable` (`PickTable.tsx`): only where `DataTable` cannot do it (heads between the rows, rows that unfold, places to
+drop on). It fills its card, scrolls in itself and keeps its place under `place`. In `tbody` and `tfoot`:
+
+- `PickRow`: a row that is chosen, marked (`usePick`), dragged and walked through with the keyboard. It holds one
+  `SwipeRow` with `contentClassName={cn(pickRowContent, …)}`, a grid with the widths of `columns` and 2.75 rem for the
+  actions.
+- `WideRow`: something with a layout of its own over all columns.
+- `FoldButton`: unfolds a `PickRow`; right and left on the row do the same.
+- `AddRow`: the button that begins the next block; while rows are dragged it is the place for a new one. Last `tbody`.
+- `SumRow`: sums at the foot, the first `strong`.
+
+### An amount changed in a row
+
+`AmountField` (`AmountField.tsx`): text until pointer or focus is on it, a `NumberField` below. Enter or leaving takes
+it over, and so does a page that goes away; Esc, empty or nought bring the old amount back. In a form an amount stays `AmountEditor` or `NumberField`.
+
+### Something dragged
+
+`DragLayer` (`DragLayer.tsx`), the card at the pointer with name, detail, count and target: once, in the frame, never
+on a page. `drag.ts` fills it: `dragStart`, `dragOver`, `dragCopy`, `dragEnd` for `dnd-kit`, `dragRows` for rows of a
+list or table (several go together, a `<tr>` cannot be lifted). Its options: `grip` for what is a button itself, `rests` where
+nothing is marked by holding, `scroller: document.scrollingElement` with `covered` where the page scrolls, `copy` (`key`: Alt or
+Ctrl makes a copy, `always`), `onAim` for a preview. Marks: `data-drag-source` on what goes, `data-drop` on
+the target, `data-insert="before" | "end"` at the place. Never an own drag picture or overlay.
+
+### Photos dragged from the computer
+
+Every place where a photo can be picked from the library takes image files dragged from the computer too, the same way as
+its button: same function, same limit, same errors. A `FileInput` for images is such a place by itself. A button without
+one gets a `FileDrop` (`components/FileDrop.tsx`) beside it: `onFiles`, or `opens` when the button only opens a step (a
+page, a sheet); the first library field that appears in that step gets the files. `PhotoStrip` has one for its "+".
+`disabled` is that of the button.
+
+One rule decides who takes a drop (`components/dropPlaces.ts`); it is the same on every page:
+
+1. Only the topmost window, dialog or sheet counts, without one the page (with a phone page beside it). If it has no
+   place, nothing is taken, and nothing below takes it. A `Popover` is no window.
+2. Its one place takes files dropped anywhere on the window. Of several the one under the pointer takes them (its area is
+   the element around the `FileInput` or `FileDrop`), beside them none does.
+3. A place for one photo takes the first image. What is no image is refused in one toast (`lib/imageFiles.ts`), the images
+   of the same drop are taken. A place whose button is locked takes nothing.
+
+`FileDropLayer` (`FileDropLayer.tsx`) listens, once in the app and only in the desktop variant, and draws the drop state:
+primary tint and frame around what takes the files, "Foto hier ablegen" or "Fotos hier ablegen". No dropped file opens in
+the browser, also where nothing takes it. Dropping never starts an analysis that picking would not start.
+
+**Never:** `onDrop` or `dataTransfer` for files in a page, a second listener, a drop without a button for the same files
+
+### A calendar that rolls in a tile
+
+`CalendarRoll` (`CalendarRoll.tsx`): months (`MonthGrid`) or years (`YearGrid`) below each other, the head names the
+one at the top. It takes the free height of a flex column. A week is `ROLL_ROW` high; `height` says how high a part not
+drawn is. Arrow keys that leave a part go on through `useRollFocus()`.
+
+### A page that is one card
+
+`FillCard` (`FillCard.tsx`): a `Section` exactly as high as the window leaves below the head; the page never scrolls,
+only what scrolls inside does.
+
+### Big photos
+
+`PhotoPanes` (`PhotoPanes.tsx`): one or two equal panes; a photo bigger than its pane scrolls and is dragged there, both
+panes together. `SizeSlider` ("Größe", with "Einpassen" back to what fits). `PhotoArrows`: the pictures of one day on a
+photo ("2 von 4"), with `useArrowKeys` (`arrowKeys.ts`) for the keyboard. `TrendStrip`: the weight trend with the
+photo days, marks dragged or moved with the arrow keys (comparison and time lapse, also in the history view).
 
 ### Chosen and marked
 
@@ -108,6 +209,16 @@ accent and 2 px frame), marked (several: accent, filled strip with a check, card
 hold, Ctrl, Shift, Space, Ctrl A mark. What one does with them is `SelectionMenu` in the card's head: the count stands
 where the title is, nothing moves.
 
+### Cards of different heights beside each other
+
+`SteadyColumns` (`SteadyColumns.tsx`): each card keeps its column, so one that grows only moves what is below it. Never
+CSS columns for cards that change.
+
+### Pointer and keys for rows of the app
+
+`PickArea` (`PickArea.tsx`) around rows with `data-pick` (or the head of a card, `match`): press, click, double click
+and keys of the focused row, for `usePick` and `dragRows`. Never a handler on a `div` in a page.
+
 ### Details of an entry
 
 `DetailPanel` with `DetailBlock` (`DetailPanel.tsx`): with `onClose` a window (the app's `Dialog`), without it the
@@ -115,8 +226,8 @@ fixed area on the right (`panelStays`). Never a third form.
 
 ### Something new by its name, a rename in place
 
-`NewName` (button that becomes the field) and `InlineName` (the name becomes the field). Both confirm with Enter, the
-`FieldCheck` in the field, or a click beside; Esc cancels, empty changes nothing.
+`NewName` (button that becomes the field) and `InlineName` (the name becomes the field; `draft`: it begins with a change waiting from before). Both confirm with Enter, the
+`FieldCheck` in the field, or a click beside, and are saved when the page goes away; Esc cancels, empty changes nothing.
 
 ### A place that keeps its height
 
@@ -128,6 +239,71 @@ fixed area on the right (`panelStays`). Never a third form.
 `PhoneScreen` (`PhoneScreen.tsx`): the box a page of the phone app stands on inside `PhoneWindow`, as high as its
 content and scrolling in itself; `desktop.css` knows it by `data-phone`. With `enterSaves` Enter in a field presses the
 last button of the page's footer. Used by the frame alone.
+
+With `fills` it is as high as the place it stands in.
+
+### The app's food search to choose from
+
+`PickScreen` (`PickScreen.tsx`) around `/add` with `FoodPickContext` (`features/foods/foodPick.tsx`), as `plan/FoodSearch.tsx`
+does it: in a card or a window that has the title, rows of 48 px, a click or a drag hands the dish over. Never a second search
+for foods and meals.
+
+### A week with things in it
+
+`DayStrip` (`DayStrip.tsx`): a few days side by side in a card, each a button with lines of equal height and a figure
+against its goal ("Nächste Tage"). Four in a row below 960 px.
+
+`WeekGrid` (`WeekGrid.tsx`): seven days beside each other, a row per meal. `WeekGridBand` holds the heads (`WeekGridHead`), the
+feet (`WeekGridFoot`) and a wide line; `WeekGridRow` a meal with its `WeekGridCell`; in it `WeekGridCard` (planned, eaten, note,
+missed) with its menu and, while something of it is changed, a field (`WeekGridAmount`, `InlineName`), and `WeekGridAdd`, the free
+place. Its `Section` needs `overflow-clip`, so the heads stay. The arrows walk from card to card. Dragging is `dragRows`,
+marking `usePick`.
+
+### An amount that is partly planned
+
+`PlanBar` (`PlanBar.tsx`): eaten full, planned pale, what a drag would add on top, the goal as a mark. No verdict and no other
+colour beyond the goal; a budget with a verdict is the app's calorie bar.
+
+### A card of several parts
+
+`PartsCard` (`PartsCard.tsx`): a card whose head stays at the top while its parts scroll by; each part is a `Section` of
+the app, divided by a line. `layout` puts the parts side by side in a wide card (`@min-[…]:` classes). A card with one
+content stays `DashCard`. Rows of the app in it are as dense as every list of a computer, and the buttons of `CardActions`
+stand side by side (`desktop.css`, `data-card-parts`).
+
+### Cards of different heights, areas
+
+- `CardColumns` (`CardColumns.tsx`): cards as high as their content in columns set by hand, one list per number of
+  columns. Another width moves the cards with everything typed in them. `data-column-card` names each, for a jump.
+- `LoneCard` (same file): a card alone on its page, as wide as two of three columns.
+- `SearchNav` (`SearchNav.tsx`): the areas of a page beside their cards, with a search on top; it stays in sight. The page
+  decides what the search finds. The area shown has the red frame of everything chosen. For areas of one page only; pages
+  are `SideNav`.
+
+### A phone page fixed in a card
+
+`PhoneCard` (`features/desktop/frame/PhoneCard.tsx`) shows a page of the phone's app by its address, with its own
+router, and asks before unsaved changes are lost. `settle()` asks from outside, before something beside it writes the
+same data. It stands on `PageCard` (`PageCard.tsx`), which draws the `Page`: its footer button stands in the card's head,
+beside "Nicht gespeichert" and "Verwerfen". The card shows this one page: a page further in opens in a window
+(`openPhone`), after the question about unsaved changes, so nothing beside the card changes what it has read. After
+saving, the page is built anew without a jump (`holdStill.ts`). Never rebuild a form of the phone for a card.
+
+- `tiles`: each section of the page is a card of its own (`PageTiles`, `PageTiles.tsx`), for a page of several things.
+- No title twice: a section titled like its card leaves its head out by itself (`SaidTitleContext` in `lib/pageFrame.ts`);
+  `bare` leaves it out also when the page says the same in other words.
+- `keeps(next)`: at which addresses of its page the card stays; leaving for another one asks. Without it, all of the path.
+
+A form shown this way calls `useFollowStored` (`hooks/useFollowStored.ts`), so that it takes over what is changed beside
+it while nothing is unsaved. What the desktop page shows better elsewhere is left out with `useInPageCard()`
+(`lib/pageFrame.ts`).
+
+### A phone page over the details
+
+`PanelStack` (`PanelStack.tsx`): the fixed area on the right with a `place` over it in the same size; while `covered`
+the details below stay as they were and are out of the keyboard's reach. `Movable` (`Movable.tsx`) puts its content
+into that place (`host`), or without one into a window (`frame`), and moves the elements themselves, so nothing typed is
+lost when the window gets narrower. Used by the frame and the diary.
 
 ### A search with matches for the keyboard
 

@@ -11,6 +11,7 @@ import { cn } from '@/lib/utils';
  * - `notify.undo(message, onUndo)`: something was done that can be taken back (deleted, moved, logged).
  *   Neutral, with "Rückgängig". Whatever logs into the diary says so through `notifyLogged`
  *   (`lib/notifyLogged.ts`).
+ * - `notify.undoLast()`: Ctrl Z on a computer, presses "Rückgängig" of the latest one of these.
  * - `notify.success(message)`: something was saved or sent and there is nothing to take back.
  * - `notify.error(message)`: something failed in the background. A mistake in a field is shown under
  *   the field instead.
@@ -223,6 +224,8 @@ function showTimed(fn: ToastFn, message: Message, options: ExternalToast) {
           action: {
             ...action,
             onClick: (event) => {
+              // Pressed: it still slides out, but offers nothing any more.
+              timedToasts.delete(id);
               action.onClick(event);
               settleSoon();
             },
@@ -231,8 +234,30 @@ function showTimed(fn: ToastFn, message: Message, options: ExternalToast) {
       : options;
   const own = { ...withSettle, duration: options.duration ?? ACTION_MS };
   const id = fn(message, held ? { ...own, duration: Infinity } : own);
+  // A toast said anew counts as the latest one.
+  timedToasts.delete(id);
   timedToasts.set(id, { fn, message, options: { ...own, id } });
   return id;
+}
+
+const UNDO = 'Rückgängig';
+
+/**
+ * Presses "Rückgängig" of the latest toast that still offers it (Ctrl Z on a computer, `features/desktop/frame/keys.ts`)
+ * and takes that toast away; false when none does.
+ */
+function undoLast(): boolean {
+  const live = new Set(toast.getToasts().map((t) => t.id));
+  for (const [id, { options }] of [...timedToasts].reverse()) {
+    const { action } = options;
+    if (!live.has(id) || !action || typeof action !== 'object' || !('onClick' in action)) continue;
+    if (action.label !== UNDO) continue;
+    toast.dismiss(id);
+    // Whoever offers it needs no event: `notify.undo` takes a function without one.
+    (action.onClick as () => void)();
+    return true;
+  }
+  return false;
 }
 
 /** Without options the toast is called with the message alone. */
@@ -253,8 +278,9 @@ export const notify = Object.assign(
       showTimed(toast, message, {
         duration: ACTION_MS,
         ...options,
-        action: { label: 'Rückgängig', onClick: onUndo },
+        action: { label: UNDO, onClick: () => onUndo() },
       }),
+    undoLast,
     dismiss: (id?: number | string) => {
       const result = toast.dismiss(id);
       settleSoon();

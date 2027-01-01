@@ -28,7 +28,8 @@ import {
 import type { AppEnv, Deps } from '../types.js';
 import { parseJson } from './util.js';
 
-const tokenSchema = z.object({ name: lineSchema(60) });
+/** `replaces`: the id of the access this one takes the place of. */
+const tokenSchema = z.object({ name: lineSchema(60), replaces: z.string().max(100).optional() });
 const doneSchema = z.object({ done: z.boolean() });
 
 const STATUS: Record<ShoppingErrorCode, ContentfulStatusCode> = {
@@ -60,7 +61,8 @@ export function shoppingRoutes(deps: Deps, access: ShoppingAccess) {
   app.post('/tokens', user, shoppingBodyLimit, async (c) => {
     const body = await parseJson(c, tokenSchema);
     if (!body.ok) return body.response;
-    const issued = await issueToken(db, c.get('user').id, 'shopping', body.data.name);
+    const issued = await issueToken(db, c.get('user').id, 'shopping', body.data.name, body.data.replaces);
+    if (issued === 'gone') return c.json({ error: 'not_found' }, 404);
     if (!issued) return c.json({ error: 'token_limit' }, 409);
     return c.json({ ...issued, name: body.data.name }, 201);
   });

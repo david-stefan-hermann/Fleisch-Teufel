@@ -19,12 +19,13 @@ import { useSelectionBack } from '@/hooks/useSelectionBack';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { fmt1, fmtPhotoWhen, fmtWeekdayDot } from '@/lib/format';
 import { useProgressPhotos, useSavedStates, useTrendOn } from './hooks';
-import { revealItem, SavedBadge } from './parts';
+import { ProgressDrop, revealItem, SavedBadge } from './parts';
 import { PhotoTimeDialog } from './PhotoTimeDialog';
 import { usePressSelect } from './pressSelect';
 import { ProgressImage } from './ProgressImage';
 import { useRevealed } from './reveal';
-import { clearSessionPhotos, pickProgressPhotos, useUploadQueue } from './upload';
+import { useUploadTally } from './tally';
+import { pickProgressPhotos } from './upload';
 
 const countLabel = (n: number) => (n === 1 ? '1 Foto' : `${n} Fotos`);
 
@@ -42,7 +43,6 @@ export function PhotosPage() {
   const db = useDb();
   const photos = useProgressPhotos();
   const saved = useSavedStates(photos);
-  const queue = useUploadQueue();
   const revealed = useRevealed();
   const uploading = useSyncExternalStore(subscribeUploading, currentUpload, () => null);
   const trendOn = useTrendOn();
@@ -51,28 +51,7 @@ export function PhotosPage() {
   const [dayOpen, setDayOpen] = useState(false);
   const { run, busy } = useSubmitting();
 
-  // Photos of this session and every one not on the server yet: what "N von M gesichert" counts.
-  const uploads = useMemo(() => {
-    if (!photos || !saved) return undefined;
-    const added = new Set(queue.added);
-    return photos.filter((p) => added.has(p.id) || saved.get(p.id) === false);
-  }, [photos, saved, queue.added]);
-  const savedCount = uploads?.filter((p) => saved?.get(p.id)).length ?? 0;
-  const total = (uploads?.length ?? 0) + queue.waiting;
-  const sessionIds = useMemo(() => new Set(queue.added), [queue.added]);
-
-  // Leaving the page forgets the photos of this session once all of them are saved (a tap into one
-  // photo and back keeps the count while uploads still run).
-  const allSaved = useRef(true);
-  useEffect(() => {
-    allSaved.current = queue.waiting === 0 && savedCount === (uploads?.length ?? 0);
-  });
-  useEffect(
-    () => () => {
-      if (allSaved.current) clearSessionPhotos();
-    },
-    [],
-  );
+  const { waiting, savedCount, total, sessionIds } = useUploadTally(photos, saved);
 
   // A photo deleted meanwhile (another device, undo) drops out of the selection by itself.
   const selected = useMemo(() => photos?.filter((p) => chosen.has(p.id)) ?? [], [photos, chosen]);
@@ -145,16 +124,19 @@ export function PhotosPage() {
             }}
           />
         ) : (
-          <Button size="lg" onClick={() => pickProgressPhotos(db)}>
-            Fotos hochladen
-          </Button>
+          <>
+            <ProgressDrop />
+            <Button size="lg" onClick={() => pickProgressPhotos(db)}>
+              Fotos hochladen
+            </Button>
+          </>
         )
       }
     >
-      {queue.waiting > 0 && (
+      {waiting > 0 && (
         <Section>
           <ItemList label="Fotos werden gelesen">
-            {Array.from({ length: queue.waiting }, (_, i) => (
+            {Array.from({ length: waiting }, (_, i) => (
               <ItemRow
                 key={`waiting-${i}`}
                 leading={<Skeleton className="h-16 w-12 rounded-md" />}
@@ -170,7 +152,7 @@ export function PhotosPage() {
           {savedCount} von {total} gesichert
         </PageMeta>
       )}
-      {days && days.length === 0 && queue.waiting === 0 && (
+      {days && days.length === 0 && waiting === 0 && (
         <EmptyState icon={<IconPhoto />} title="Noch keine Fotos" />
       )}
       <div {...press}>

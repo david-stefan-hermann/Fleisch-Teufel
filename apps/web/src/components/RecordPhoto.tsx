@@ -63,6 +63,7 @@ export function RecordPhoto({
       ref={ref}
       accept="image/*"
       capture={capture ? 'environment' : undefined}
+      disabled={busy}
       onFiles={([file]) => void pick(file)}
     />
   );

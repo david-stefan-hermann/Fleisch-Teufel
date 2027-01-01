@@ -1,10 +1,10 @@
 /**
  * Housekeeping that runs at start and once a day: photos and progress media nobody references any more, sessions that
- * expired, glucose readings past their day, and cached Open Food Facts products nobody uses. All grow without bound otherwise (every
+ * expired, and cached Open Food Facts products nobody uses. All grow without bound otherwise (every
  * analysed plate stays as bytea forever, every online search keeps up to 50 products in memory).
  * The same timer renews the own product catalog once a week (`off/import.ts`).
  */
-import { ASSISTANT_AUDIO_DAYS, GLUCOSE_KEEP_MS } from '@ft/shared';
+import { ASSISTANT_AUDIO_DAYS } from '@ft/shared';
 import { sql } from 'drizzle-orm';
 import type { Db } from './db/client.js';
 import type { FoodCatalog } from './foods/catalog.js';
@@ -109,27 +109,16 @@ export async function cleanupAssistantAudio(db: Db, now = Date.now()): Promise<n
   return Number((result as unknown as { count?: number }).count ?? 0);
 }
 
-/** Deletes glucose readings measured `GLUCOSE_KEEP_MS` ago or earlier. Returns the number removed. */
-export async function cleanupGlucose(db: Db, now = Date.now()): Promise<number> {
-  const result = await db.execute(
-    sql`delete from glucose_readings where measured_at <= ${now - GLUCOSE_KEEP_MS}`,
-  );
-  return Number((result as unknown as { count?: number }).count ?? 0);
-}
-
 export async function runMaintenance(db: Db, catalog?: FoodCatalog): Promise<void> {
   try {
-    // First: a failure further down must not keep health data longer.
-    const glucose = await cleanupGlucose(db);
     const photos = await cleanupPhotos(db);
     const progressMedia = await cleanupProgressMedia(db);
     const sessions = await cleanupSessions(db);
     const off = await cleanupOffFoods(db);
     catalog?.dropOff(off);
     const audio = await cleanupAssistantAudio(db);
-    if (glucose || photos || progressMedia || sessions || off.length || audio)
+    if (photos || progressMedia || sessions || off.length || audio)
       log.info('maintenance', {
-        glucose,
         photos,
         progressMedia,
         sessions,

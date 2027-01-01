@@ -7,7 +7,7 @@ import { UserDb } from '@/db/dexie';
 import { DeskDataProvider } from '@/features/desktop/data/deskData';
 import { OverviewPage } from '@/features/desktop/overview/OverviewPage';
 import { NO_VALUE } from '@/lib/format';
-import { account, weighIn, type Account } from './desk-records';
+import { account, food, weighIn, type Account } from './desk-records';
 
 let sessionDb: UserDb;
 const navigate = vi.fn();
@@ -117,7 +117,7 @@ describe('the overview', () => {
       }
     }
     expect(tile('Gewicht').getByText('Noch bis zum Ziel')).toBeTruthy();
-    expect(screen.queryByText('Nächste Tage')).toBeNull();
+    expect(card('Nächste Tage').getAllByRole('listitem')).toHaveLength(7);
     // One day: that day with its meals.
     expect(card('Sonntag').getByText('Frühstück')).toBeTruthy();
     // Looking at a page writes nothing.
@@ -144,6 +144,19 @@ describe('the overview', () => {
     noNumberFails();
   });
 
+  it('names what is too much also without a complete day, never "all in the target"', async () => {
+    const a = account(year(10), TODAY);
+    const only = (kcal: number) => ({ ...a, entries: [food(1, year(3), 0, kcal)], meals: [] });
+    await open(only(3500));
+    expect(card('Neben dem Ziel').getByText('Kalorien')).toBeTruthy();
+    expect(card('Neben dem Ziel').queryByText('Ballaststoffe')).toBeNull();
+    cleanup();
+    sessionDb = new UserDb(`overview-${uuidv7()}`);
+    await open(only(300));
+    expect(card('Neben dem Ziel').getByText('Kein vollständiger Tag')).toBeTruthy();
+    noNumberFails();
+  });
+
   it('leads to the real pages', async () => {
     await open(account(year(30), TODAY, 2, { targetWeightKg: 75 }));
     const press = (name: string) =>
@@ -157,7 +170,7 @@ describe('the overview', () => {
     fireEvent.click(screen.getByRole('button', { name: /Zum Tagebuch/ }));
     expect(navigate).toHaveBeenLastCalledWith({ to: '/', search: { date: TODAY } });
     fireEvent.click(screen.getByRole('button', { name: /Alle Nährstoffe/ }));
-    expect(navigate).toHaveBeenLastCalledWith({ to: '/reports' });
+    expect(navigate).toHaveBeenLastCalledWith({ to: '/nutrients' });
   });
 
   it('sets the period to a clicked day of the calendar and takes it back', async () => {

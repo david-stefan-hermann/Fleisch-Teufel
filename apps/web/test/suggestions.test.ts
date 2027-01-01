@@ -1,5 +1,5 @@
 import { addDays, dayId, eatenAtOf, groupDiaryEntries, uuidv7, type MealItem } from '@ft/shared';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { UserDb } from '@/db/dexie';
 import {
   diaryParts,
@@ -175,13 +175,13 @@ describe('diary parts (shared by "Wie gestern", clipboard and suggestions)', () 
       d,
       [item('Hafer', 370, 50), item('Milch', 64, 200)],
       { date: y, meal: 0 },
-      { mealId: 'm1' },
+      { mealId: 'm1', loggedAt: Date.now() + 10 },
     );
     await logItems(
       d,
       [item('Curry', 200)],
       { date: y, meal: 0 },
-      { aiAnalysisId: 'a1', groupName: 'Curry', photoIds: ['p1'] },
+      { aiAnalysisId: 'a1', groupName: 'Curry', photoIds: ['p1'], loggedAt: Date.now() + 20 },
     );
     const source = await d.foodEntries.where('[date+meal]').equals([y, 0]).sortBy('loggedAt');
     const parts = diaryParts(source);
@@ -196,7 +196,10 @@ describe('diary parts (shared by "Wie gestern", clipboard and suggestions)', () 
     expect(partsItems(parts).map((i) => i.name)).toEqual(['Brot', 'Hafer', 'Milch', 'Curry']);
     expect(firstPhotoId(source)).toBe('p1');
 
+    // All parts within one millisecond: the order still holds.
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now());
     const ids = await logParts(d, parts, { date: TODAY, meal: 2 });
+    clock.mockRestore();
     const logged = await d.foodEntries.where('[date+meal]').equals([TODAY, 2]).sortBy('loggedAt');
     expect(logged.map((e) => e.id)).toEqual(ids);
     expect(groupDiaryEntries(logged).map((r) => r.kind)).toEqual(['entry', 'group', 'group']);

@@ -68,6 +68,9 @@ again; `reveal.ts`; blurred again when the app is hidden). The progress card's ‚
 The photos of the same day stand under the pose; choosing another one replaces the photo and keeps the scroll position
 (`resetScroll: false`).
 
+The desktop variant has its own pages for the list (same address) and for comparison and time lapse, which also
+take files dragged onto them: [`desktop.md`](desktop.md), "Photos".
+
 ## History on a computer (`/progress/verlauf`, `features/progress/verlauf`)
 
 - Offered only as the row "Gro√üansicht" (`FooterRow` with the forward arrow) at the foot of the card

@@ -128,7 +128,8 @@ does not wait for a photo on its way
 
 `PhotoStrip` (`badge` "Neu" on a thumbnail, `max`, `onAdd`, `onRemove`); on the page of a logged meal group and of a
 logged training package through the one `GroupPhotos` (`features/diary/GroupPhotos.tsx`: strip, or the dashed "Foto
-aufnehmen oder wählen", and the photo sheet), never wired by the page; a meal photo or its placeholder
+aufnehmen oder wählen", and the photo sheet), never wired by the page; dragged photos (desktop) go the way of the "+"; a
+meal photo or its placeholder
 `MealPhoto`; blobs only through `useObjectUrl`
 
 ### The app logo; the app icon

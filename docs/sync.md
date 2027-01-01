@@ -144,6 +144,11 @@ holt sie nach dem Update nach.
 anderen Geräts nie abgelehnt wird). Ältere App-Versionen behalten das Feld, weil Pull und `saveSettings` den
 Datensatz ganz speichern.
 
+`settings.glucoseLowMmol` und `settings.glucoseHighMmol` (Migration `0036`, mmol/l, 3 bis 7 und 5 bis 15, je `null` = Standard
+3,9 und 10,0): der Bereich der Desktop-Seite „Blutzucker“, nur zur Anzeige. Dass „Von“ unter „Bis“ liegt, prüft nur das
+Formular, damit der Datensatz eines anderen Geräts nie abgelehnt wird; passen die Grenzen nicht zusammen, gilt beim Lesen der
+Standard. Für ältere App-Versionen gilt „Unbekannte Felder der Einstellungen allgemein“ weiter unten.
+
 ### Aussehen der App (`settings.look`)
 
 `settings.look` (jsonb, Migration `0034`, `null` = noch nichts gewählt) hält, wie die App auf allen Geräten des Kontos
@@ -265,10 +270,31 @@ Update holt ein voller Pull alles nach. Eine Sicherung von vor dem Umbau hat kei
 werden virtuell. Der Server schreibt keine Mahlzeiten; der Assistent liest sie nur (`get_day`), die Operationen
 führt das Gerät aus.
 
+## Wochenplan
+
+`planEntries` (Migration `0035`, Dexie v12, Index `date`): ein Datensatz je geplantem Gericht oder Notiz. Felder und Regeln
+stehen in [`features/plan.md`](features/plan.md); geschrieben wird nur in `apps/web/src/db/plan.ts`.
+
+- **Übernehmen** schreibt in einer Transaktion die Tagebucheinträge mit den festen Ids `pe:<Plan-Id>:<n>` und `loggedAt` am
+  Planeintrag. Übernehmen zwei Geräte dasselbe Gericht offline, landen sie auf denselben Einträgen; die spätere Version gilt.
+  Haben beide dafür eine neue Mahlzeit begonnen, bleibt die ohne Einträge leer und wird nicht gezeigt. Das gilt nur, solange
+  beide dasselbe übernehmen: Die Ids zählen die Zutaten. Hatte das gespeicherte Meal auf dem einen Gerät schon weniger (oder mehr)
+  Zutaten, überschreibt die spätere Version nur die gemeinsamen Ids; die überzähligen Einträge der anderen bleiben stehen,
+  gegebenenfalls in einer zweiten Mahlzeit gleichen Namens, und werden von Hand gelöscht.
+- **Gelöscht im Tagebuch**: Sind alle so entstandenen Einträge gelöscht, gilt das Gericht wieder als geplant, ohne dass jemand
+  den Planeintrag schreibt (`isPlanLogged`). Sind noch keine angekommen, zählt `loggedAt`. Verschieben lässt `loggedAt` stehen:
+  kommen die Einträge durch „Rückgängig“ wieder, gilt auch das verschobene Gericht wieder als eingetragen (eine Kopie ist neu geplant).
+- **Gleichzeitig** verschoben, geändert oder gelöscht: der spätere Datensatz gilt ganz.
+- **Ältere App-Versionen** überspringen die Tabelle („App-Update nötig“) und holen sie nach dem Update nach. Schreiben sie einen
+  Eintrag einer Einkaufsliste, behalten sie dessen `origin` (`patchRecord` ändert nur, was sie kennen).
+- **Zurück auf ein Image davor**: nur eine neue Tabelle und eine nullbare Spalte, beide Datenbanken bleiben nutzbar. Ein Gerät, in
+  dessen Outbox noch Planeinträge warten, synchronisiert erst wieder mit einem neuen Image; nichts geht verloren.
+
 ## Einkaufslisten
 
 Fünf Tabellen (Migrationen `0029` und `0031`, Dexie v10, Index v11): `shoppingLists` (`name`, `position`, `purgedAt`), `shoppingGroups` (`listId`,
-`name`, `position`), `shoppingItems` (`listId`, `groupId`, `text`, `autoNamed`, `position`), `shoppingChecks` (`itemId`,
+`name`, `position`), `shoppingItems` (`listId`, `groupId`, `text`, `autoNamed`, `position`, seit Migration `0035` `origin`: für
+welche Gerichte des Wochenplans, `null` = keine), `shoppingChecks` (`itemId`,
 `doneAt`, `hiddenAt`, Id `sc:<itemId>`) und `shoppingPhotos` (`itemId`, `photoId`, `position`). `SYNC_SCHEMAS` führt sie in dieser
 Reihenfolge, Eltern zuerst, wegen der JSON-Sicherung. Was eine Liste zeigt, entsteht beim Lesen (`buildShoppingList` in
 `packages/shared/src/shopping.ts`, auch für den Server); geschrieben wird auf dem Gerät nur in
@@ -476,10 +502,11 @@ Die Hauswartung löscht Bilder, die 30 Tage nach dem Hochladen kein Foto mit `pu
   `SyncEngine` gegen die echte API und PostgreSQL (Konflikte, Löschungen, Offline-Phase, 401, abgelehnte Datensätze,
   App-Update nach übersprungenen Änderungen, JSON-Wiederherstellung gegen neuere Serverdaten, Neu-Hochladen nach einem Server-Restore,
   zwei Geräte übernehmen das Foto einer alten Gruppe und eines alten Pakets, geleerte Listen kommen auf beiden zurück,
-  jede Zeile der Tabelle „Gleichzeitige Änderungen“ der Einkaufslisten, zwei Geräte ändern das Gewicht eines Tages, das Aussehen auf zwei Geräten)
+  jede Zeile der Tabelle „Gleichzeitige Änderungen“ der Einkaufslisten, zwei Geräte übernehmen dasselbe geplante Gericht, zwei Geräte ändern das Gewicht eines Tages, das Aussehen auf zwei Geräten)
 - `packages/shared/test/look.test.ts`, `apps/web/test/look-sync.test.tsx`, `apps/web/e2e/desktop-look-sync.spec.ts`: das
   Aussehen auf mehreren Geräten
-- `apps/api/test/shopping-migration.test.ts` und `apps/web/test/shopping.test.ts`: die Umstellung auf die Einkaufslisten
+- `apps/web/test/plan.test.ts`: der Wochenplan auf einem Gerät
+- `apps/api/test/shopping-migration.test.ts` und `apps/web/test/shopping.test.ts`: die Umstellung auf die Einkaufslisten und den Wochenplan
   (PostgreSQL und Dexie) auf einem Stand mit Daten der Version davor
 - `apps/web/test/sync-engine.test.ts`: wann die `SyncEngine` von selbst hochlädt (Änderungen während eines Laufs,
   abgelehnte Datensätze, Serverfehler, zwei Tabs), gegen einen nachgebauten Server

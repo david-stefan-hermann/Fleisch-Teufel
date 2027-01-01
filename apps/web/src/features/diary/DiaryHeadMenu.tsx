@@ -1,6 +1,6 @@
 import { notify } from '@/lib/notify';
 import { useDb } from '@/app/session';
-import { HeadMenu } from '@/components/HeadMenu';
+import { HeadMenu, type HeadMenuGroup } from '@/components/HeadMenu';
 import { IconClipboardClear, IconShare } from '@/components/icons';
 import {
   clearClipboard,
@@ -13,6 +13,7 @@ import {
   type TrainingClipboard,
 } from '@/db/clipboard';
 import { describe } from '@/features/exercise/training';
+import type { UserDb } from '@/db/dexie';
 import { MAX_TRAINING_ITEMS, saveMealFromItems, saveTraining } from '@/db/entries';
 import { fmt0, fmtActivities, fmtIngredients } from '@/lib/format';
 import { entryAmountLabel } from './MealCard';
@@ -36,61 +37,11 @@ export function DiaryHeadMenu({
   onShare: () => void;
 }) {
   const db = useDb();
-  const food = clipboard && foodClipboard(clipboard);
-  const training = clipboard && trainingClipboard(clipboard);
   return (
     <HeadMenu
       label="Aktionen für den Tag"
       size="page"
-      group={
-        clipboard && {
-          overline: 'Kopiert',
-          title: clipboard.name,
-          subtitle: clipboardDetail(clipboard),
-          items: [
-            food &&
-              food.kind !== 'entry' && {
-                kind: 'save',
-                save: {
-                  thing: 'Meal',
-                  defaultName: food.name,
-                  onSaveNew: async (name) => {
-                    await saveMealFromItems(db, name, food.items, food.photoIds?.[0] ?? null);
-                    notify.success(`„${name}“ gespeichert`);
-                  },
-                },
-              },
-            // Copied trainings that are more than one free entry (a package, several rows), as copied food.
-            training &&
-              !(training.parts.length === 1 && !training.parts[0]!.group) && {
-                kind: 'save',
-                save: {
-                  thing: 'Training',
-                  defaultName: training.name,
-                  maxLength: 80,
-                  disabled: training.parts.length > MAX_TRAINING_ITEMS,
-                  onSaveNew: async (name) => {
-                    const paste = await trainingPaste(db, training);
-                    await saveTraining(db, { name, items: paste.items, photoId: paste.photoId });
-                    notify.success(`„${name}“ gespeichert`);
-                  },
-                },
-              },
-            {
-              kind: 'destructive',
-              label: 'Zwischenablage leeren',
-              icon: IconClipboardClear,
-              onSelect: async () => {
-                await clearClipboard(db);
-                notify.undo(
-                  'Zwischenablage geleert',
-                  () => void db.kv.put({ key: CLIPBOARD_KEY, value: clipboard }),
-                );
-              },
-            },
-          ],
-        }
-      }
+      group={clipboard && clipboardGroup(db, clipboard)}
       items={[{ kind: 'view', label: 'Tag teilen', icon: IconShare, disabled: !canShare, onSelect: onShare }]}
     />
   );
@@ -131,4 +82,60 @@ function clipboardDetail(clip: AnyClipboard): string {
   ]
     .filter(Boolean)
     .join(' · ');
+}
+
+/**
+ * What was copied, as a group of a menu: name and detail, saving it, and emptying the clipboard with undo. In the diary's ⋯ on
+ * the phone and above the table of the desktop's.
+ */
+export function clipboardGroup(db: UserDb, clipboard: AnyClipboard): HeadMenuGroup {
+  const food = foodClipboard(clipboard);
+  const training = trainingClipboard(clipboard);
+  return {
+    overline: 'Kopiert',
+    title: clipboard.name,
+    subtitle: clipboardDetail(clipboard),
+    items: [
+      food &&
+        food.kind !== 'entry' && {
+          kind: 'save',
+          save: {
+            thing: 'Meal',
+            defaultName: food.name,
+            onSaveNew: async (name) => {
+              await saveMealFromItems(db, name, food.items, food.photoIds?.[0] ?? null);
+              notify.success(`„${name}“ gespeichert`);
+            },
+          },
+        },
+      // Copied trainings that are more than one free entry (a package, several rows), as copied food.
+      training &&
+        !(training.parts.length === 1 && !training.parts[0]!.group) && {
+          kind: 'save',
+          save: {
+            thing: 'Training',
+            defaultName: training.name,
+            maxLength: 80,
+            disabled: training.parts.length > MAX_TRAINING_ITEMS,
+            onSaveNew: async (name) => {
+              const paste = await trainingPaste(db, training);
+              await saveTraining(db, { name, items: paste.items, photoId: paste.photoId });
+              notify.success(`„${name}“ gespeichert`);
+            },
+          },
+        },
+      {
+        kind: 'destructive',
+        label: 'Zwischenablage leeren',
+        icon: IconClipboardClear,
+        onSelect: async () => {
+          await clearClipboard(db);
+          notify.undo(
+            'Zwischenablage geleert',
+            () => void db.kv.put({ key: CLIPBOARD_KEY, value: clipboard }),
+          );
+        },
+      },
+    ],
+  };
 }

@@ -532,6 +532,10 @@ export async function updateTraining(
   return true;
 }
 
+/** An ingredient of so many portions of its meal, as it is logged. */
+export const atFactor = <T extends MealItem>(item: T, factor: number): T =>
+  factor === 1 ? item : rescaleItem(item, Math.round(item.quantity * factor * 1000) / 1000);
+
 /**
  * Logs items into a diary meal. With `mealId` (a saved meal) or `groupName` (a group without a
  * saved meal, e.g. an AI analysis logged with "Meal eintragen") all entries share one `groupId`,
@@ -559,12 +563,16 @@ export async function logItems(
     photoIds?: readonly string[] | null;
     /** The id of the group, when the caller needs it before (`logMealDraft`). */
     groupId?: string;
+    /** The id of the entry of each item, when it is a fixed one (`planLogId`); else a new one. */
+    entryId?: (n: number) => string;
+    /** Log time of the first item, when several calls log one after the other. */
+    loggedAt?: number;
   } = {},
 ): Promise<string[]> {
   const factor = opts.factor ?? 1;
   const groupName = opts.groupName?.trim().slice(0, 120) || null;
   const groupId = opts.mealId || groupName ? (opts.groupId ?? uuidv7()) : null;
-  const now = Date.now();
+  const now = opts.loggedAt ?? Date.now();
   const ids: string[] = [];
   // One transaction: the app being killed or one invalid item never leaves half a group behind.
   await db.transaction('rw', [db.foodEntries, db.diaryMeals, db.meals, db.outbox], async () => {
@@ -572,10 +580,9 @@ export async function logItems(
     const photoIds = groupId ? loggedPhotoIds(opts.photoIds ?? null, meal) : null;
     const placed = await applyLogTarget(db, target);
     for (const [i, item] of items.entries()) {
-      const id = uuidv7();
+      const id = opts.entryId?.(i) ?? uuidv7();
       ids.push(id);
-      const scaled =
-        factor === 1 ? item : rescaleItem(item, Math.round(item.quantity * factor * 1000) / 1000);
+      const scaled = atFactor(item, factor);
       const { foodId, source, name, brand, grams, portionLabel, portionGrams, quantity, per100, nutrients } =
         scaled;
       await saveRecord(db, 'foodEntries', {
@@ -862,9 +869,12 @@ export async function logParts(
   target: LogTarget,
 ): Promise<string[]> {
   const ids: string[] = [];
+  // One running log time: parts logged within the same millisecond keep their order.
+  const start = Date.now();
   await db.transaction('rw', [db.foodEntries, db.diaryMeals, db.meals, db.outbox], async () => {
     for (const p of parts) {
-      if (p.kind === 'entry') ids.push(...(await logItems(db, p.items, target)));
+      const loggedAt = start + ids.length;
+      if (p.kind === 'entry') ids.push(...(await logItems(db, p.items, target, { loggedAt })));
       else
         ids.push(
           ...(await logItems(db, p.items, target, {
@@ -872,6 +882,7 @@ export async function logParts(
             groupName: p.groupName ?? (p.mealId ? null : 'Meal'),
             aiAnalysisId: p.aiAnalysisId,
             photoIds: p.photoIds,
+            loggedAt,
           })),
         );
     }

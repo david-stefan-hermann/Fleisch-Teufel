@@ -90,6 +90,50 @@ describe('accesses', () => {
     expect((await c.req('DELETE', `/api/shopping/tokens/${first.id}`)).status).toBe(404);
   });
 
+  it('replaces an access: the old one ends with the new one, also at the limit, never one of another account', async () => {
+    const c = await registeredClient(ctx, 'shop-replace@example.com');
+    const old = await newToken(c, 'Home Assistant');
+    for (let i = 1; i < 20; i++) await newToken(c, `Programm ${i}`);
+    const foreign = await newToken(alice, 'fremd');
+    const replace = (id: string) => c.post('/api/shopping/tokens', { name: 'Home Assistant', replaces: id });
+    const refused = await replace(foreign.id);
+    expect(refused.status).toBe(404);
+    expect(refused.json).toEqual({ error: 'not_found' });
+    expect((await withToken(foreign.token).get('/api/shopping/lists')).status).toBe(200);
+    const made = await replace(old.id);
+    expect(made.status).toBe(201);
+    expect((await withToken(old.token).get('/api/shopping/lists')).status).toBe(401);
+    expect((await withToken(made.json.token).get('/api/shopping/lists')).status).toBe(200);
+    // The answer holds the new token, as without `replaces`, and nothing of the one before; the list holds none at all.
+    expect(Object.keys(made.json).sort()).toEqual(['id', 'name', 'token']);
+    expect(made.json.token).not.toBe(old.token);
+    expect(JSON.stringify(made.json)).not.toContain(old.token);
+    const list = (await c.get('/api/shopping/tokens')).json;
+    expect(list.tokens).toHaveLength(20);
+    for (const row of list.tokens)
+      expect(Object.keys(row).sort()).toEqual(['createdAt', 'id', 'lastUsedAt', 'name']);
+    const text = JSON.stringify([refused.json, list]);
+    for (const secret of [old.token, foreign.token, made.json.token]) expect(text).not.toContain(secret);
+  });
+
+  it('creates nothing when the access to replace is gone, also for two calls at once', async () => {
+    const c = bob;
+    const names = async () =>
+      ((await c.get('/api/shopping/tokens')).json.tokens as { name: string }[]).map((t) => t.name);
+    const old = await newToken(c, 'Skript');
+    const replace = () => c.post('/api/shopping/tokens', { name: 'Skript', replaces: old.id });
+    const both = await Promise.all([replace(), replace()]);
+    expect(both.map((r) => r.status).sort()).toEqual([201, 404]);
+    expect(await names()).toEqual(['Skript']);
+    // The answer was lost and the person tries once more.
+    const again = await replace();
+    expect(again.status).toBe(404);
+    expect(again.json).toEqual({ error: 'not_found' });
+    expect(await names()).toEqual(['Skript']);
+    for (const { id } of (await c.get('/api/shopping/tokens')).json.tokens)
+      await c.req('DELETE', `/api/shopping/tokens/${id}`);
+  });
+
   it('opens the shopping lists and nothing else', async () => {
     const { token } = await newToken(alice, 'nur Listen');
     const c = withToken(token);

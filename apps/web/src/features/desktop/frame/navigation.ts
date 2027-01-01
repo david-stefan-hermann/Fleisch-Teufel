@@ -1,13 +1,17 @@
+import { startOfWeek, type ISODate, type UserFeatures } from '@ft/shared';
 import type { LinkProps } from '@tanstack/react-router';
+import { today } from '@/lib/day';
 import {
   IconChart,
   IconDashboard,
   IconDiary,
   IconGallery,
+  IconGlucose,
   IconGoal,
   IconMeals,
   IconNutrients,
   IconOwnFood,
+  IconPlan,
   IconSettings,
   IconShopping,
   IconTraining,
@@ -26,10 +30,12 @@ export interface PageEntry {
   words: string;
   /** Pages elsewhere in the router that belong to it. */
   also?: readonly string[];
+  /** Only for accounts with this feature. */
+  needs?: keyof UserFeatures;
 }
 export const GROUPS = ['Tag', 'Auswertung', 'Sammlungen'] as const;
 
-/** The navigation of the desktop variant, in its order. */
+/** The navigation of the desktop variant, in its order; an account sees `pagesFor` its features. */
 export const pages: readonly PageEntry[] = [
   {
     path: '/overview',
@@ -58,6 +64,14 @@ export const pages: readonly PageEntry[] = [
     ],
   },
   {
+    path: '/plan',
+    title: 'Wochenplan',
+    icon: IconPlan,
+    group: 'Tag',
+    key: 'w',
+    words: 'Planen Woche Essensplan Vorkochen',
+  },
+  {
     path: '/analysis',
     title: 'Analyse',
     icon: IconChart,
@@ -66,12 +80,13 @@ export const pages: readonly PageEntry[] = [
     words: 'Diagramme Zusammenhang Vergleich',
   },
   {
-    path: '/reports',
+    path: '/nutrients',
     title: 'Nährstoffe',
     icon: IconNutrients,
     group: 'Auswertung',
     key: 'n',
-    words: 'Makros Vitamine Mineralstoffe Quellen',
+    words: 'Makros Vitamine Mineralstoffe Quellen Berichte Export CSV',
+    also: ['/reports'],
   },
   {
     path: '/weight',
@@ -88,16 +103,26 @@ export const pages: readonly PageEntry[] = [
     icon: IconTraining,
     group: 'Auswertung',
     key: 'r',
-    words: 'Schritte Sport Aktivitäten Trainings',
+    words: 'Schritte Sport Aktivitäten Trainings Eigene Sportarten',
+    also: ['/custom-sports', '/steps'],
   },
   {
-    path: '/progress/photos',
+    path: '/glucose',
+    title: 'Blutzucker',
+    icon: IconGlucose,
+    group: 'Auswertung',
+    key: 'b',
+    words: 'Glukose Zucker CGM Sensor Time in Range Mahlzeiten',
+    needs: 'bolus',
+  },
+  {
+    path: '/photos',
     title: 'Fotos',
     icon: IconGallery,
     group: 'Auswertung',
     key: 'f',
     words: 'Vergleich Zeitraffer Posen',
-    also: ['/progress/verlauf'],
+    also: ['/progress/photos', '/progress/verlauf'],
   },
   {
     path: '/goals',
@@ -140,9 +165,12 @@ export const pages: readonly PageEntry[] = [
     group: 'Einstellungen',
     key: 's',
     words: 'Profil Konto Aussehen Papierkorb Daten Assistent',
-    also: ['/settings', '/about', '/custom-sports'],
+    also: ['/settings', '/about'],
   },
 ];
+
+export const pagesFor = (features: UserFeatures): readonly PageEntry[] =>
+  pages.filter((p) => !p.needs || features[p.needs]);
 
 /** The entry a page belongs to: the one with the longest address it lies under; null for a page of none (the search). */
 export function entryOf(path: string): PageEntry | null {
@@ -155,4 +183,14 @@ export function entryOf(path: string): PageEntry | null {
         length = own.length;
       }
   return best;
+}
+
+/** Where an entry leads: the diary shows the day that is selected (`useDay`), the week plan its week. */
+export function addressOf(
+  to: PageEntry['path'],
+  day: ISODate,
+): { to: PageEntry['path']; search?: { date: ISODate } | { week: ISODate } } {
+  if (to === '/' && day !== today()) return { to, search: { date: day } };
+  const week = startOfWeek(day);
+  return to === '/plan' && week !== startOfWeek(today()) ? { to, search: { week } } : { to };
 }

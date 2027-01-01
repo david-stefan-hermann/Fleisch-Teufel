@@ -1,11 +1,8 @@
 import { Link, useSearch } from '@tanstack/react-router';
-import { IconGoal } from '@/components/icons';
 import { useEffect, useRef, useState } from 'react';
 import { Page } from '@/components/Page';
 import { SyncIndicator } from '@/components/SyncIndicator';
 import { InlineTarget } from '@/components/tappable';
-import { Button } from '@/components/ui/button';
-import { Callout } from '@/components/Callout';
 import {
   useClipboard,
   useDaySuggestions,
@@ -13,7 +10,6 @@ import {
   useDayMeals,
   useDayNote,
   useDaySummary,
-  useGoals,
   useMealChoice,
   useSettings,
   useToday,
@@ -24,14 +20,13 @@ import { foodClipboard, trainingClipboard } from '@/db/clipboard';
 import { NEXT_MEAL_KEY } from '@/db/suggestions';
 import { CalorieCard } from './CalorieCard';
 import { DiaryHeadMenu } from './DiaryHeadMenu';
+import { DiaryOffers, NoGoalsNotice } from './DiaryNotices';
 import { DiaryDnd } from './DiaryDnd';
 import { useDiaryFocus } from './diaryScroll';
 import { ExerciseCard } from './ExerciseCard';
 import { AddMealLink, EmptyMealCard, MealCard } from './MealCard';
 import { NoteCard } from './NoteCard';
 import { ShareDayDialog } from './share/ShareDayDialog';
-import { showsWeekReview, WeekReviewCard } from './WeekReviewCard';
-import { RecalcGoalCard } from '@/features/goals/RecalcGoalCard';
 import { WeekStrip } from './WeekStrip';
 
 export function DiaryPage() {
@@ -45,7 +40,6 @@ export function DiaryPage() {
   const clipboard = useClipboard();
   const suggestions = useDaySuggestions(date);
   const settings = useSettings();
-  const goals = useGoals();
   const note = useDayNote(date);
   const [sharing, setSharing] = useState(false);
   const canShare = !!summary && !!meals && !!exercises && !!settings && note !== undefined;
@@ -92,27 +86,12 @@ export function DiaryPage() {
       }
       headerExtra={<WeekStrip date={date} today={today} />}
     >
-      {goals && goals.length === 0 && (
-        <Callout
-          className="mb-4"
-          icon={<IconGoal className="text-primary" />}
-          actions={
-            <Button asChild>
-              <Link to="/onboarding">Ziele einrichten</Link>
-            </Button>
-          }
-        >
-          Noch keine Ziele
-        </Callout>
-      )}
+      <NoGoalsNotice />
       {/* Read from the device: nothing while it reads (no skeleton). */}
       {!summary || !exercises || !settings || !meals || !next ? null : (
         <>
           <CalorieCard summary={summary} exerciseCredited={settings.addExerciseCalories} />
-          {/* Monday only: last week in three numbers, hidden with X until the next Monday. */}
-          {showsWeekReview(date, today) && <WeekReviewCard today={today} />}
-          {/* Set up before the four goals: offer the new calculation once (X hides it). */}
-          {date === today && <RecalcGoalCard today={today} />}
+          <DiaryOffers date={date} today={today} />
           {/* Long press on an entry, then drop it on another meal to move it there, or below the
               last meal to begin a new one. */}
           <DiaryDnd date={date} meals={meals}>

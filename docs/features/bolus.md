@@ -81,7 +81,8 @@ visible.
 - Time is the server's clock (`db.clockOffset`), and the time since the answer the longer one of wall clock and
   `performance.now()`: neither a clock set back nor a phone that slept makes a reading younger. A reading more than a
   minute in the future is left out (the server takes at most 5 minutes).
-- The readings live in the hook only: never in Dexie, `localStorage`, the frozen bolus or a synced record.
+- The readings live in memory only (this hook, the history of the desktop page): never in Dexie, `localStorage`, the
+  frozen bolus or a synced record.
 
 ## Access for Zukka (`features/glucose/GlucoseSettingsPage.tsx`, `/settings/glucose`)
 
@@ -101,8 +102,17 @@ ones. Code: `apps/api/src/routes/nightscout.ts` (receiving), `routes/glucose.ts`
 (parsing), shared `glucose.ts`.
 
 - Only accounts in `BOLUS_ACCOUNTS`, checked on every request: removing an account ends its token at once.
+- The range of the desktop page (`settings.glucoseLowMmol`, `glucoseHighMmol`, [`desktop.md`](desktop.md)) is for showing only:
+  neither the rules nor the panel read it.
 - Session: `GET /api/glucose/recent` (`GlucoseRecent`), `GET /api/glucose/status`, `POST` and `DELETE /api/glucose/token`.
   The token is in the answer of the `POST` only; one per account, a new one ends the old.
+- `GET /api/glucose/history?from=&to=` (epoch ms, `to` excluded, at most `GLUCOSE_HISTORY_MAX_MS`, 370 days): all readings
+  of the time, oldest first, times as differences (`GlucoseHistory`), with the time of the very first one. A year with a
+  value every 5 minutes is about 105 000 readings, about 340 KB compressed. Above `GLUCOSE_HISTORY_MAX_READINGS` (a sensor
+  with a value every minute) the lowest and the highest reading of each stretch of time stay. Only the desktop page
+  "Blutzucker" asks for it ([`desktop.md`](desktop.md)).
+- `DELETE /api/glucose/readings` deletes all readings of the account, also for an account that no longer has the feature.
+  The access stays, so new ones arrive.
 - `/recent` answers the readings of the last `GLUCOSE_RECENT_MS` (25 minutes: trend window plus maximum age, computed from
   the rules), oldest first; the app decides what they say.
 - Token kind `glucose`: the program sends the hex SHA-1 of the token in `api-secret`, the server stores the SHA-256 of that.
@@ -113,7 +123,10 @@ ones. Code: `apps/api/src/routes/nightscout.ts` (receiving), `routes/glucose.ts`
 - `DELETE /api/v1/entries.json`: a time range or a list of times, answer `{ n }`. An unknown condition is a 400, never ignored.
 - Treatments, device status and profile: always `[]`, nothing is stored. Never answer a treatment with an id: the program
   would then miss it in the next list and delete it on the phone.
-- Table `glucose_readings`: health data, server only, not synced, in no export, kept 24 hours (`GLUCOSE_KEEP_MS`).
+- Table `glucose_readings`: health data, server only, not synced, kept for good (upload of any age from
+  `GLUCOSE_OLDEST_AT` on). They end with "Alle Werte löschen" on the desktop page, a `DELETE` of the program or the
+  account. Not in the JSON backup of the device, which holds only what the device has: the database snapshot covers them,
+  and the desktop page writes the shown period as CSV. The bolus panel still sees `/recent` alone.
   Readings, their times and tokens never go into a log (`logGlucoseFailure`).
 
 ## Evaluation

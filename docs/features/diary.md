@@ -17,6 +17,19 @@ for groups and meals, `saveMealFromItems`; "Als Training speichern" for a copied
 not for one free training; the red "Zwischenablage leeren" with undo, last). The diary header has no day
 arrows (days change in the week strip, further ones in the calendar the date opens, see "Calendar"); E2E specs move days with `shiftDay` (`apps/web/e2e/days.ts`).
 
+## Seams for the desktop
+
+The desktop diary ([`desktop.md`](desktop.md)) uses the parts of this page instead of building them again. Without
+these props the phone's page is as described here.
+
+- `ExerciseCard onOpen`: takes the pages a tap would open (rows and the ⋯ menu, handed on to `TrainingCardMenu`) as a
+  `PhoneTarget` instead of navigating there.
+- `ExerciseCard frame`: another head and box around the same rows and actions, given `{ total, action, children }`;
+  without it the training card.
+- `useNoteDraft(date, note)` (`features/diary/NoteCard.tsx`): the text of a day's note as it is typed, with every rule
+  of saving it (see "Complete days"). The phone's card and the desktop's side use it, one mounted per day
+  (`key={date}`).
+
 ## Calorie card
 
 - `CalorieCard` (`features/diary/CalorieCard.tsx`): ring and the rows Ziel, Essen, Training, Übrig (`CalorieOverview`;

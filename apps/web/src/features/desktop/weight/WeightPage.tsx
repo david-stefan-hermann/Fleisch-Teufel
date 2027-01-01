@@ -9,12 +9,12 @@ import { usePeriod } from '@/components/desktop/period';
 import { useStored } from '@/lib/deskStore';
 import { useProgressPhotos } from '@/features/progress/photos/hooks';
 import { DeskGate, useDesk } from '../data/deskData';
+import { PhotoWindow } from '../shared/PhotoWindow';
 import { WeightDialog } from '../shared/WeightDialog';
 import type { WeighIn } from '../shared/weighIns';
 import { DayTile } from './DayTile';
 import { FiguresTile } from './FiguresTile';
 import { ForecastTile } from './ForecastTile';
-import { PhotoWindow } from './PhotoWindow';
 import { useForecast, type Ahead } from './useForecast';
 import { WeeksTile } from './WeeksTile';
 import { WeighInsTile } from './WeighInsTile';
@@ -87,7 +87,12 @@ function Content() {
           </>
         )}
       </DashGrid>
-      <PhotoWindow photos={photos} shown={shown} onShow={setShown} />
+      <PhotoWindow
+        data={{ weights: [...desk.weightEntries], trend: [...desk.trend] }}
+        photos={photos}
+        shown={shown}
+        onShow={setShown}
+      />
       <WeightDialog entry={entry} onClose={() => setEntry(null)} />
     </>
   );

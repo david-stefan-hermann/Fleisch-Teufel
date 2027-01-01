@@ -54,6 +54,19 @@ html[data-desktop] {
     [data-frame] {
       padding-left: 0;
     }
+    /* A slip of paper (the shopping list): black on white in both themes, nothing that floats over the page. */
+    .ai-btn,
+    .page-pattern {
+      display: none !important;
+    }
+    body:has([data-shop-print]) {
+      background: white !important;
+    }
+    [data-shop-print] * {
+      border-color: black !important;
+      background: transparent !important;
+      color: black !important;
+    }
   }
 
   /*
@@ -117,6 +130,86 @@ html[data-desktop] {
     main {
       padding-bottom: 1rem;
     }
+  }
+
+  /* The app's food search to choose from (`plan/FoodSearch`): its card or window has the title. Rows of 48 px. */
+  [data-food-pick] {
+    [data-page-head] {
+      background: var(--card) !important;
+    }
+    [role='dialog'] & [data-page-head] {
+      background: var(--background) !important;
+    }
+    [data-page-head] > div:first-child {
+      display: none;
+    }
+    [data-page-head] > div:last-child {
+      padding-top: 0.75rem;
+    }
+    ul[aria-label='Notiz'] {
+      border-bottom: 1px solid color-mix(in oklab, var(--border) 60%, transparent);
+    }
+    li[data-dish] {
+      user-select: none;
+    }
+    &[data-draggable] li[data-dish] button {
+      cursor: grab;
+    }
+    li .min-h-14 {
+      min-height: 3rem;
+      padding-block: 0.25rem;
+    }
+    li .text-base {
+      font-size: var(--text-sm);
+      line-height: var(--text-sm--line-height);
+    }
+    li .size-12 {
+      width: 2.5rem;
+      height: 2.5rem;
+    }
+    [data-slot='usage-subtitle'] {
+      flex-wrap: nowrap;
+      [data-slot='badge'] {
+        flex-shrink: 0;
+        padding-block: 0;
+      }
+      [data-slot='usage-part'] {
+        min-width: 0;
+      }
+    }
+  }
+
+  /*
+   * A card made of parts (`PartsCard`, `PageCard`): the cards in it are its parts, with a line between them. The buttons of a
+   * page's footer stand in the card's head, as wide as their words.
+   */
+  [data-card-parts] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+    > * {
+      min-width: 0;
+      margin-bottom: 0;
+    }
+    > section {
+      border-width: 1px 0 0;
+      border-radius: 0;
+      box-shadow: none;
+    }
+    > section:first-of-type {
+      border-top-width: 0;
+    }
+  }
+  /* As everywhere on a desktop page a button is as wide as its words and stands left. */
+  [data-card-parts] .grid > [data-slot='button']:not([data-size^='icon']) {
+    justify-self: start;
+    width: auto;
+  }
+  [data-card-end] button:not(.size-10) {
+    flex: none;
+    height: var(--row-h);
+    padding-inline: 1rem;
+    font-size: var(--text-sm);
   }
 
   /* Every window is moved by its head. */
@@ -189,6 +282,47 @@ html[data-desktop] {
     }
   }
 
+  /* A suggestion has two lines and keeps its height; in a table it is one line, as high as the rows, its caption beside it. */
+  .suggestion-row > li > button.h-11 {
+    height: 2.75rem !important;
+  }
+  [data-pick-list] {
+    :has(> div > .suggestion-row) {
+      margin-block: 0;
+      padding-block: 0.25rem;
+    }
+    :has(> .suggestion-row) {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      > :first-child {
+        flex: none;
+        margin: 0;
+        padding: 0;
+        font-size: var(--text-xs);
+      }
+    }
+    .suggestion-row {
+      min-width: 0;
+      padding: 0;
+      > li > button.h-11 {
+        display: flex;
+        align-items: center;
+        gap: 0.375rem;
+        height: 1.75rem !important;
+        max-width: 20rem;
+        > :first-child:not(span) {
+          display: none;
+        }
+        > :last-child:not(:first-child) {
+          display: flex;
+          align-items: baseline;
+          gap: 0.375rem;
+        }
+      }
+    }
+  }
+
   /* The one big figure of a card (`Stat size="lg"`) is 24 px: it would crush the 20 px beside it. */
   dd.text-stat-lg:not([data-phone] *) {
     font-size: var(--text-stat-md);
@@ -256,10 +390,10 @@ html[data-desktop] {
   }
 
   /* Tables: a pseudo element of a `tr` would become a column of its own, so the frame is drawn by the cells. */
-  :is(tr[data-chosen], tr[data-marked]) > :is(td, th):not(.sticky) {
+  :is(tr[data-chosen], tr[data-marked], tr[data-insert], tbody[data-drop] > tr) > :is(td, th):not(.sticky) {
     position: relative;
   }
-  tr[data-chosen] > :is(td, th)::after {
+  :is(tr[data-chosen], tbody[data-drop] > tr) > :is(td, th)::after {
     content: '';
     position: absolute;
     inset: 0;
@@ -273,11 +407,76 @@ html[data-desktop] {
   table tbody > tr[data-chosen] > :is(td, th)::after {
     border-block-width: 2px;
   }
-  tr[data-chosen] > :first-child::after {
+  tbody[data-drop] > tr:first-child > :is(td, th)::after {
+    border-top-width: 2px;
+  }
+  tbody[data-drop] > tr:last-child > :is(td, th)::after {
+    border-bottom-width: 2px;
+  }
+  :is(tr[data-chosen], tbody[data-drop] > tr) > :first-child::after {
     border-left-width: 2px;
   }
-  tr[data-chosen] > :last-child::after {
+  :is(tr[data-chosen], tbody[data-drop] > tr) > :last-child::after {
     border-right-width: 2px;
+  }
+
+  /*
+   * Dragging (`components/desktop/drag.ts`): the source stays in place, pale; the target is tinted and framed; a bar shows
+   * the place.
+   */
+  &[data-dragging] * {
+    cursor: grabbing !important;
+  }
+  [data-drag-source] {
+    opacity: 0.45;
+    outline: 2px dashed var(--muted-foreground);
+    outline-offset: -2px;
+  }
+  [data-drop] {
+    position: relative;
+  }
+  [data-drop],
+  [data-drop] :is(tr, th, td, .shadow-card, [data-slot='swipe-content']) {
+    background: color-mix(in oklab, var(--primary) 12%, var(--card)) !important;
+  }
+  [data-drop]:not(tbody)::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    border: 2px solid var(--primary);
+    border-radius: inherit;
+    pointer-events: none;
+  }
+  [data-insert]:not(tr) {
+    position: relative;
+  }
+  [data-insert]:not(tr)::before,
+  tr[data-insert] > :is(td, th)::before {
+    content: '';
+    position: absolute;
+    z-index: 4;
+    right: 0.5rem;
+    left: 0.5rem;
+    width: auto;
+    height: 4px;
+    border-radius: 2px;
+    background: var(--primary);
+    pointer-events: none;
+  }
+  tr[data-insert] > :is(td, th)::before {
+    right: 0;
+    left: 0;
+  }
+  [data-insert='before']:not(tr)::before,
+  tr[data-insert='before'] > :is(td, th)::before {
+    top: -2px;
+    bottom: auto;
+  }
+  [data-insert='end']:not(tr)::before,
+  tr[data-insert='end'] > :is(td, th)::before {
+    top: auto;
+    bottom: 2px;
   }
 
   /*
@@ -334,6 +533,114 @@ html[data-desktop] {
     }
   }
 
+  /*
+   * Rows of the app's pages and building blocks in a card (`data-card-parts`, `data-page-tiles`): as dense as the other lists
+   * of the desktop variant, 44 px, 14 px text, signs of 18 px. From the line under the head to the first content and from the
+   * last one to the edge it is 16 px, as at the sides: a row brings a part of it along, its list (`--air`) the rest.
+   */
+  :is([data-card-parts], [data-page-tiles]) {
+    :is(.min-h-14, .min-h-16) {
+      min-height: 2.75rem;
+      padding-block: 0.25rem;
+      font-size: var(--text-sm);
+      line-height: var(--text-sm--line-height);
+    }
+    li .text-base:not(input) {
+      font-size: var(--text-sm);
+      line-height: var(--text-sm--line-height);
+    }
+    [role='radio'] span.block.text-sm {
+      font-size: var(--text-xs);
+      line-height: var(--text-xs--line-height);
+    }
+    :is(li, [role='radio']) svg.size-5 {
+      width: 1.125rem;
+      height: 1.125rem;
+    }
+    [data-slot='toggle-group-item'] {
+      height: var(--row-h);
+    }
+    /* The place of a lock is as wide as the trash of the rows beside it. */
+    [data-row-end-reserved] {
+      width: var(--row-h);
+    }
+    :is(ul, div:has(> ul), [role='radiogroup'], [data-flush-list]) {
+      --air: 0.125rem;
+    }
+    :is(ul, div:has(> ul), [role='radiogroup'], [data-flush-list]):has(span.block:is(.text-xs, .text-sm)) {
+      --air: 0.625rem;
+    }
+    section > :is(ul, div:has(> ul), [role='radiogroup']):first-child {
+      padding-top: var(--air);
+    }
+    section > :is(ul, div:has(> ul), [role='radiogroup']):last-child {
+      padding-bottom: var(--air);
+    }
+    > [data-flush-list] {
+      margin-inline: 0;
+    }
+    > [data-flush-list]:first-child {
+      padding-top: var(--air);
+    }
+    > [data-flush-list]:last-child {
+      padding-bottom: var(--air);
+    }
+    > :is(p, .text-center) {
+      padding: 0 1rem 1rem;
+    }
+    > .text-center:first-child {
+      padding-top: 1rem;
+    }
+    /* Buttons of a card stand side by side, as wide as their words. */
+    [data-card-actions] {
+      display: flex;
+      flex-wrap: wrap;
+      > [data-slot='button'] {
+        width: auto;
+        min-height: var(--row-h);
+        padding-block: 0;
+      }
+    }
+  }
+  /* Several cards of one page have the head of every other card. */
+  [data-page-tiles] section {
+    margin-bottom: 0;
+    > [data-section-head] {
+      min-height: 3.25rem;
+      padding-block: 0.5rem;
+      border-bottom: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
+    }
+    > [data-section-head] + :not(ul, dl) {
+      padding-top: 1rem;
+    }
+    > [data-section-head] + :is(ul, div:has(> ul)) {
+      padding-top: var(--air);
+    }
+    h2 > [data-row-foot] {
+      min-height: 3.25rem;
+    }
+    h2 > [data-row-foot][data-state='open'] {
+      border-bottom: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
+    }
+    h2 + div > ol {
+      padding-top: 1rem;
+    }
+  }
+  /* A search or an address led to this card. */
+  [data-found] {
+    position: relative;
+  }
+  [data-found]::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 30;
+    border: 2px solid var(--primary);
+    border-radius: var(--radius-lg);
+    pointer-events: none;
+    animation: found 2s ease-out forwards;
+  }
+
   /* The app's layers over the whole phone (photos of ingredients, a label) are a window of a phone's width. */
   body > .fixed.inset-0.bg-background[role='dialog'][aria-modal='true'] {
     inset: 2rem auto auto 50%;
@@ -366,5 +673,14 @@ html[data-desktop] {
   [data-turning] > :has(> .wheel) {
     background: color-mix(in oklab, var(--primary) 16%, transparent);
     box-shadow: inset 0 0 0 2px var(--primary);
+  }
+}
+@keyframes found {
+  0%,
+  60% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
   }
 }

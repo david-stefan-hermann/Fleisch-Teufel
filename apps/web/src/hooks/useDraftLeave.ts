@@ -1,5 +1,6 @@
 import { useCallback } from 'react';
 import { useLeaveBlocker, type LeaveTarget } from '@/hooks/useLeaveGuard';
+import { useTellDirty } from '@/lib/phoneWindow';
 
 /**
  * Leaving an editor over a device draft (`useEditorDraft`): with changes the router waits for the answer of
@@ -32,6 +33,7 @@ export function useDraftLeave({
   /** Right before the page goes after "Verwerfen" or "Speichern" (closes its undo toasts). */
   onLeave: () => void;
 }) {
+  useTellDirty(dirty);
   const asks = useCallback(
     (next: LeaveTarget) => {
       const toSearch =

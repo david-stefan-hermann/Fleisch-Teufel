@@ -66,7 +66,12 @@ export function BarcodeCamera({
 
   return (
     <>
-      <FileInput ref={input} accept="image/*" onFiles={(files) => void read(files)} />
+      <FileInput
+        ref={input}
+        accept="image/*"
+        disabled={reading || busy}
+        onFiles={(files) => void read(files)}
+      />
       {error ? (
         <CameraUnavailable error={error} onLibrary={choose} disabled={reading || busy}>
           {children}

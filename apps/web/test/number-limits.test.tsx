@@ -115,25 +115,25 @@ const fill = (name: string, text: string) => {
 const button = (name: string) => screen.getByRole('button', { name }) as HTMLButtonElement;
 
 describe('ProfilePage', () => {
-  it.each([
-    ['Größe', '40', 'Zwischen 50 und 272 cm', '110'],
-    ['Zielgewicht', '8', 'Zwischen 20 und 400 kg', '78,5'],
-  ])('%s: names the range under the field and blocks saving', (name, wrong, message, right) => {
-    render(<ProfilePage />);
-    type(name, wrong);
-    // While typing nothing is red yet, but nothing can be saved either.
-    expect(screen.queryByText(message)).toBeNull();
-    expect(button('Speichern').disabled).toBe(true);
-    fireEvent.blur(field(name));
-    expect(screen.getByText(message)).toBeTruthy();
-    expect(field(name).getAttribute('aria-invalid')).toBe('true');
-    fill(name, right);
-    expect(screen.queryByText(message)).toBeNull();
-    expect(button('Speichern').disabled).toBe(false);
-    // Both may be empty.
-    fill(name, '');
-    expect(button('Speichern').disabled).toBe(false);
-  });
+  it.each([['Größe', '40', 'Zwischen 50 und 272 cm', '110']])(
+    '%s: names the range under the field and blocks saving',
+    (name, wrong, message, right) => {
+      render(<ProfilePage />);
+      type(name, wrong);
+      // While typing nothing is red yet, but nothing can be saved either.
+      expect(screen.queryByText(message)).toBeNull();
+      expect(button('Speichern').disabled).toBe(true);
+      fireEvent.blur(field(name));
+      expect(screen.getByText(message)).toBeTruthy();
+      expect(field(name).getAttribute('aria-invalid')).toBe('true');
+      fill(name, right);
+      expect(screen.queryByText(message)).toBeNull();
+      expect(button('Speichern').disabled).toBe(false);
+      // May be empty.
+      fill(name, '');
+      expect(button('Speichern').disabled).toBe(false);
+    },
+  );
 
   it('the dialog on leaving cannot save a refused value', () => {
     const { rerender } = render(<ProfilePage />);
@@ -147,6 +147,7 @@ describe('ProfilePage', () => {
 
 describe('GoalsPage', () => {
   it.each([
+    ['Zielgewicht', '8', 'Zwischen 20 und 400 kg', '78,5'],
     ['Kalorien', '20001', 'Zwischen 0 und 20.000 kcal', '2300'],
     ['Protein', '2001', 'Zwischen 0 und 2.000 g', '160'],
     ['Kohlenh.', '4001', 'Zwischen 0 und 4.000 g', '260'],
@@ -160,6 +161,16 @@ describe('GoalsPage', () => {
     fill(name, right);
     expect(screen.queryByText(message)).toBeNull();
     expect(button('Speichern').disabled).toBe(false);
+  });
+
+  it('Zielgewicht may be emptied, and a refused one cannot be saved from the dialog', () => {
+    const { rerender } = render(<GoalsPage />);
+    fill('Zielgewicht', '');
+    expect(button('Speichern').disabled).toBe(false);
+    fill('Zielgewicht', '8');
+    blocked = true;
+    rerender(<GoalsPage />);
+    expect(button('Speichern').disabled).toBe(true);
   });
 
   it('names the weekday whose value blocks saving while another one is shown', () => {

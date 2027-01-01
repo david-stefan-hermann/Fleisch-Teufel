@@ -43,7 +43,8 @@ deterministic id and add it to `requiredId()` so offline devices converge.
   `backfillRecord`: the version moves by 1 ms only, so devices doing it at once converge and an edit another
   device has not uploaded yet wins. Never for something a person did: it would lose against older edits
   (only `saveLook` may: its choices are merged by their own time).
-- Deletes are soft (`deleted: true`); all queries filter `!deleted`. Offer undo via `restoreRecord`.
+- Deletes are soft (`deleted: true`); all queries filter `!deleted`. Offer undo via `restoreRecord`, for
+  several at once via `restoreRecords` (one transaction).
 - A save that writes over stored values can be taken back: collect what it writes with `trackChange()` inside its
   transaction (or run it in `changing`, `db/change.ts`) and hand the `Change` to `notifyChanged`. `undoChange` puts every
   record back in one transaction, all or nothing: a record changed since, here or by a pull, leaves everything as it is
@@ -83,6 +84,8 @@ deterministic id and add it to `requiredId()` so offline devices converge.
 - Shopping lists are written only in `db/shopping.ts`; what moves where is decided by the pure functions in
   `packages/shared/src/shopping.ts`. Deleting a list writes one tombstone, for the list: its entries stay alive and come
   back with it. Only `purgeRecords` deletes them, in the same transaction.
+- The week plan is written only in `db/plan.ts` ([`features/plan.md`](features/plan.md)). Whether a dish is in the diary is
+  `isPlanLogged` with its diary entries, never `loggedAt` alone, and those entries keep their fixed ids (`planLogId`).
 - Read the entries of a list through `livingItems` / `recordsOf`, never with `where('listId').toArray()`: that reads every
   entry ever deleted. They tell them apart by the device-only mark `gone`, and check that no entry lacks it: an index on
   a mark must never be what decides alone whether a record is seen, an older app version may have written it.

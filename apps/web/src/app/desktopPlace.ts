@@ -1,11 +1,20 @@
 import { useRouter, useRouterState } from '@tanstack/react-router';
-import { useCallback, useEffect, useSyncExternalStore } from 'react';
+import { createContext, useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import { SETTINGS_TILES } from './settingsPlace';
 
 /**
  * Where a computer stands (docs/plans/2026-12-desktop-stage-1.md, "Routes"): the overview is its start page, and the pages
  * only the desktop variant has give way to their phone page while the window is too narrow. A phone never comes here.
  */
-export const PHONE_TWIN = { '/overview': '/', '/analysis': '/reports', '/weight': '/progress' } as const;
+export const PHONE_TWIN = {
+  '/overview': '/',
+  '/plan': '/',
+  '/analysis': '/reports',
+  '/nutrients': '/reports',
+  '/weight': '/progress',
+  '/photos': '/progress/photos',
+  '/glucose': '/settings/glucose',
+} as const;
 export type DeskPath = keyof typeof PHONE_TWIN;
 export const isDeskPath = (path: string): path is DeskPath => Object.hasOwn(PHONE_TWIN, path);
 
@@ -79,6 +88,10 @@ function setPlace(next: Place) {
 /** The route guard sent a narrow window from this page to its phone page. */
 export const leaveDesk = (left: DeskPath) => setPlace({ started: true, left });
 
+/** This phone page stands in for a desktop page: once the window is wide again, `useDesktopPlace` leads back to that one. */
+export const useStandsIn = (path: string): boolean =>
+  useSyncExternalStore(subscribe, () => place.left !== null && PHONE_TWIN[place.left] === path);
+
 const DIALOG = '[role="dialog"], [role="alertdialog"]';
 const PHONE = '[data-phone-scroll]';
 /** How often a page that is held is looked at again. */
@@ -94,8 +107,12 @@ export function isPageBusy(blockers: number): boolean {
   return others.length > 0 || blockers > dialogs.length - others.length;
 }
 
-/** While the page is busy the redirect waits. Looks only while there is one. */
-function useBusy(redirects: boolean): boolean {
+/** A field of one line in the page keeps what is typed until it is left (an amount or a name in place). */
+const TYPING = 'main input';
+const isTyping = () => !!document.activeElement?.matches(TYPING);
+
+/** While the page is busy the change waits. Looks only while there is one. */
+function useBusy(redirects: boolean, look = isPageBusy): boolean {
   const { history } = useRouter();
   const subscribe = useCallback(
     (onChange: () => void) => {
@@ -105,7 +122,7 @@ function useBusy(redirects: boolean): boolean {
     },
     [redirects],
   );
-  return useSyncExternalStore(subscribe, () => redirects && isPageBusy(history._getBlockers().length));
+  return useSyncExternalStore(subscribe, () => redirects && look(history._getBlockers().length));
 }
 
 /**
@@ -118,9 +135,49 @@ export function useDesktopPlace(computer: boolean, desktop: boolean, signedIn: b
     select: ({ location }) => location.searchStr !== '' || location.state.tab === true,
   });
   const current = useSyncExternalStore(subscribe, getPlace);
+  const { history } = useRouter();
   useEffect(() => {
+    // Wide again while the phone page still loads: the page left for it shows, but it is on its way out. The state stays
+    // until the phone page is there and gives way.
+    if (desktop && history.location.pathname !== path) return;
     if (computer) setPlace(placeAfter({ desktop, signedIn, path, meant }, current));
-  }, [computer, desktop, signedIn, path, meant, current]);
+  }, [computer, desktop, signedIn, path, meant, current, history]);
   const to = computer ? placeFor({ desktop, signedIn, path, meant }, current) : null;
   return useBusy(to !== null) ? null : to;
+}
+
+/**
+ * Addresses (`fullPath` of the route) that have one page for the phone and one for the desktop variant (`swapped` in
+ * `router.tsx`). In a window over a desktop page (`PhoneWindow`) they show the phone's.
+ */
+export const SWAPPED_PATHS: ReadonlySet<string> = new Set([
+  '/',
+  '/goals',
+  '/trainings',
+  '/meals',
+  '/custom-foods',
+  '/shopping',
+  '/shopping/$listId',
+  '/progress/photos',
+  '/more',
+  // On a computer their card on `/more` (`inSettings` in `router.tsx`).
+  ...Object.values(SETTINGS_TILES),
+]);
+/** The addresses of `SWAPPED_PATHS` show the page of the desktop variant. */
+export const DeskPageContext = createContext(false);
+
+/** A desktop page marks what a phone page would lose (an editor beside a list with unsaved changes). */
+const HELD = '[data-holds-page]';
+const isSwapBusy = (blockers: number) => isPageBusy(blockers) || isTyping() || !!document.querySelector(HELD);
+
+/**
+ * Which page an address of `SWAPPED_PATHS` shows: that of the width of the window, live. While something is open on the one that shows, or typed in
+ * place, a new width waits until that is over, like the redirects above. Always false on phones.
+ */
+export function useDeskPage(desktop: boolean): boolean {
+  const here = useRouterState({ select: (s) => SWAPPED_PATHS.has(s.matches.at(-1)?.fullPath ?? '') });
+  const [shown, setShown] = useState(desktop);
+  const busy = useBusy(here && shown !== desktop, isSwapBusy);
+  if (shown !== desktop && !busy) setShown(desktop);
+  return busy ? shown : desktop;
 }

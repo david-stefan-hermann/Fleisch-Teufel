@@ -153,3 +153,33 @@ it('adds the earlier values of a weight; the image before runs on with the colum
   await db.execute(sql`delete from users`);
   expect(await rows()).toEqual([]);
 });
+
+it('adds the week plan and what a shopping entry is for; the image before runs on with both', async () => {
+  const before35 = migrationsUpTo(35, '0034_look');
+  await migrate(db, { migrationsFolder: before35 });
+  const [user] = (await db.execute(
+    sql`insert into users (email, password_hash) values ('plan@example.com', 'x') returning id`,
+  )) as unknown as { id: string }[];
+  const write = (text: string, version: number) =>
+    // The upsert of an image that does not know the column.
+    db.execute(sql`insert into shopping_items (user_id, id, updated_at, list_id, text, position)
+      values (${user!.id}, 'i', ${version}, 'l', ${text}, 1)
+      on conflict (user_id, id) do update set updated_at = excluded.updated_at, text = excluded.text`);
+  await write('Milch', 1);
+  const before = await snapshot();
+  await migrate(db, { migrationsFolder: migrationsUpTo(36, '0035_week-plan') });
+  const after = await snapshot();
+  expect(Object.keys(after).filter((t) => !(t in before))).toEqual(['plan_entries']);
+  for (const table of Object.keys(before))
+    if (table !== 'shopping_items') expect(after[table], table).toEqual(before[table]);
+  const rows = async () => [...(await db.execute(sql`select text, origin from shopping_items`))];
+  expect(await rows()).toEqual([{ text: 'Milch', origin: null }]);
+
+  await migrate(db, { migrationsFolder: before35 });
+  await write('Hafermilch', 2);
+  expect(await rows()).toEqual([{ text: 'Hafermilch', origin: null }]);
+  await db.execute(sql`insert into plan_entries (user_id, id, updated_at, date, slot, name, portions, position)
+    values (${user!.id}, 'p', 1, '2026-12-01', 1, 'Chili', 1, 1)`);
+  await db.execute(sql`delete from users`);
+  expect([...(await db.execute(sql`select * from plan_entries`))]).toEqual([]);
+});

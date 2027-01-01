@@ -10,7 +10,7 @@ Paths are relative to `apps/api/src`.
 ## Accesses
 
 - A person makes one access per program, with a name, and can end each one alone. The token (`ftsl_…`) is in the answer
-  that creates it (page "Zugänge", `/shopping/access`) and never again; the server keeps its SHA-256 (`api_tokens`, kind `shopping`).
+  that creates it (page "Zugänge", `/shopping/access`; on a computer a card of "Einstellungen") and never again; the server keeps its SHA-256 (`api_tokens`, kind `shopping`).
 - `auth/apiToken.ts` serves every kind of token (`TOKEN_KINDS`: steps and shopping). A token opens the routes of its kind
   and nothing else, neither the sync nor the accesses themselves; a session is refused on those routes. Steps keep one
   token per account, which a new one replaces; shopping has up to 20.
@@ -18,11 +18,11 @@ Paths are relative to `apps/api/src`.
 
 These three take the session of the app, never a token:
 
-| Route                             | Body       | Answer                                                               |
-| --------------------------------- | ---------- | -------------------------------------------------------------------- |
-| `GET /api/shopping/tokens`        |            | `{ tokens: [{ id, name, createdAt, lastUsedAt }] }` (epoch ms)       |
-| `POST /api/shopping/tokens`       | `{ name }` | 201 `{ id, token, name }`; 409 `token_limit` at 20                   |
-| `DELETE /api/shopping/tokens/:id` |            | `{ ok: true }`; 404 when it is not a shopping access of this account |
+| Route                             | Body                  | Answer                                                                                                                                                                                 |
+| --------------------------------- | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/shopping/tokens`        |                       | `{ tokens: [{ id, name, createdAt, lastUsedAt }] }` (epoch ms)                                                                                                                         |
+| `POST /api/shopping/tokens`       | `{ name, replaces? }` | 201 `{ id, token, name }`; 409 `token_limit` at 20. The access with the id `replaces` ends in the same moment; 404 `not_found` when this account has none with it, and nothing is made |
+| `DELETE /api/shopping/tokens/:id` |                       | `{ ok: true }`; 404 when it is not a shopping access of this account                                                                                                                   |
 
 ## Routes
 

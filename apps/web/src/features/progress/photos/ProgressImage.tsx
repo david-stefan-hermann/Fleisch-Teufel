@@ -4,6 +4,7 @@ import { IconPhotoMissing } from '@/components/icons';
 import { useEffect, useState } from 'react';
 import { useDb } from '@/app/session';
 import { useObjectUrl } from '@/components/MealPhoto';
+import { PhotoBadge } from '@/components/PhotoBadge';
 import { loadProgressThumb, MediaHttpError, progressMediaPath } from '@/db/progressMedia';
 import { cn } from '@/lib/utils';
 
@@ -91,6 +92,7 @@ export function ProgressImage({
   className,
   alt,
   fit = 'cover',
+  note = false,
 }: {
   photo: Pick<ProgressPhoto, 'id' | 'thumbId' | 'mediaId'>;
   size: 'thumb' | 'full';
@@ -98,6 +100,8 @@ export function ProgressImage({
   className?: string;
   alt: string;
   fit?: 'cover' | 'contain';
+  /** Says „Nur Vorschau“ while the big image cannot be loaded and the thumbnail stands for it. */
+  note?: boolean;
 }) {
   const thumb = useObjectUrl(useProgressThumb(photo), photo.thumbId);
   const localFull = useLocalFull(size === 'full' ? photo.mediaId : null);
@@ -109,6 +113,12 @@ export function ProgressImage({
   const [loaded, setLoaded] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const fullReady = fullSrc !== null && loaded === fullSrc && failed !== fullSrc;
+  // A big image that failed (offline) is asked again once the device is online.
+  useEffect(() => {
+    const again = () => setFailed(null);
+    window.addEventListener('online', again);
+    return () => window.removeEventListener('online', again);
+  }, []);
   const fitClass = fit === 'cover' ? 'object-cover' : 'object-contain';
   const imgClass = cn(
     'absolute inset-0 size-full',
@@ -136,6 +146,11 @@ export function ProgressImage({
         <span className="absolute inset-0 grid place-items-center text-muted-foreground">
           <IconPhotoMissing className="size-5" aria-hidden />
         </span>
+      )}
+      {note && thumb && fullSrc !== null && failed === fullSrc && (
+        <PhotoBadge size="sm" className="absolute bottom-2 left-1/2 -translate-x-1/2">
+          Nur Vorschau
+        </PhotoBadge>
       )}
     </div>
   );

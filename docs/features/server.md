@@ -20,7 +20,8 @@ Paths are relative to `apps/api/src` unless they start with `apps/web/`. AI limi
 
 ## Housekeeping (`maintenance.ts`, at start and daily)
 
-- Deletes glucose readings older than 24 hours first (so up to a day later; the API never answers them in between).
+- Never deletes glucose readings: they stay until the person or the deletion of the account removes them
+  ([`bolus.md`](bolus.md)).
 - Deletes photos older than 30 days that no meal, saved training, food entry or training entry (tombstones included) references, expired
   sessions, and cached OFF products fetched more than 90 days ago that no entry, meal, own portion, own barcode, AI
   choice or live pin (`pins`, kind `food`) refers to (`catalog.dropOff`).

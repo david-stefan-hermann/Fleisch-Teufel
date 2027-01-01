@@ -198,6 +198,8 @@ export async function seedRoutes(page: Page): Promise<SeedRefs> {
       dayStartHour: null,
       waterPhases: [{ kind: 'creatine_load', start: day(-20), days: 7, bufferDays: 7, offsetKg: null }],
       poses: null,
+      glucoseLowMmol: null,
+      glucoseHighMmol: null,
       look: null,
     },
   });
@@ -660,6 +662,7 @@ export async function seedRoutes(page: Page): Promise<SeedRefs> {
           groupId: i === 1 || i === 2 ? 'seed-sg-1' : null,
           text,
           autoNamed: null,
+          origin: null,
           position: (i + 1) * 1024,
         },
       }),

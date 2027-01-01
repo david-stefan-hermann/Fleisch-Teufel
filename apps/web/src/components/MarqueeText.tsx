@@ -128,7 +128,8 @@ export function MarqueeText({
   useEffect(() => {
     const box = boxRef.current;
     const line = textRef.current;
-    if (!box || !line) return;
+    // A name that never runs is not measured: measuring hundreds of them in a long table takes noticeably long.
+    if (!box || !line || stillProp) return;
     let shown = false;
     return watch(box, line, {
       measure() {
@@ -149,7 +150,7 @@ export function MarqueeText({
         setInView(on);
       },
     });
-  }, []);
+  }, [stillProp]);
 
   useEffect(() => {
     const track = trackRef.current;

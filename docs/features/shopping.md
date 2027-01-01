@@ -63,7 +63,8 @@ Reached only through the row under "Mehr". Paths `/shopping` (`features/shopping
   group) the return key saves.
 - Every send that worked closes the keyboard: new entries, photos, a changed entry, a group or list name, a new group
   (`EntryComposer`'s `sent`). A send that does nothing (empty) or fails keeps field, text and keyboard (a failed change
-  stays in the field). Right after, the arrow ignores a second tap, `send` and `finish` run only once at a time, and while
+  stays in the field). Right after, the arrow ignores a second tap, `finish` runs only once at a time, a `send` while
+  one is written waits its turn with the text the field had (the field is free for the next), and while
   the footer moves away no click at the place of the sending tap gets through for a moment (`closeKeyboardAfterSend`). The X (cancel) is no send: the
   keyboard is as it was before the change.
 - The text of a new entry is the draft in `kv`; it waits while something is changed and comes back afterwards, with the
@@ -142,6 +143,8 @@ again after every attempt to make one, so an access whose answer got lost can st
   `normalizeSort` and `applySort` (the AI's answer), `placeBehind` (lines added to an entry).
 - `db/shopping.ts` is the only place that reads and writes them. Every action is one transaction and returns
   `UndoStep[]` for `runUndo` (`db/undo.ts`), empty when nothing changed. Pages never call `saveRecord` on these tables.
+- `shoppingItems.origin`: the dishes of the week plan an entry is for, null for one that was typed. Written only by
+  `addPlannedShopping` ([`plan.md`](plan.md)); opening the entry again by typing it empties it (`reopenEntry`).
 - The tick is a record of its own (`setShoppingDone`), so ticking never writes the entry. `hiddenAt` on it says that the entry
   was put away into "Erledigt" (`hideDoneShoppingEntries`); it counts only from its `doneAt` on (`isPutAway`), so a new tick
   always starts in place, whatever an older app left there.

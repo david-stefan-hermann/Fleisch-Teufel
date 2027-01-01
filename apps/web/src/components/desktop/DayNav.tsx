@@ -10,9 +10,13 @@ interface NavProps {
   onChange: (d: ISODate) => void;
   today?: ISODate;
 }
+interface StepNavProps extends NavProps {
+  /** The arrows, where paging is something else than choosing a day (one step of the browser history). */
+  onStep?: (dir: -1 | 1) => void;
+}
 
 /** The day in the page header (`controls` of `DesktopPage`): `HeadDate` with one date. */
-export function DayNav({ day, min, max, onChange, today = appToday() }: NavProps) {
+export function DayNav({ day, min, max, onChange, onStep, today = appToday() }: StepNavProps) {
   return (
     <HeadDate
       kind="day"
@@ -24,7 +28,7 @@ export function DayNav({ day, min, max, onChange, today = appToday() }: NavProps
       max={max}
       back={{ label: 'Tag zurück', ended: day <= min }}
       forward={{ label: 'Tag vor', ended: day >= max }}
-      onStep={(dir) => onChange(addDays(day, dir))}
+      onStep={onStep ?? ((dir) => onChange(addDays(day, dir)))}
       onToday={day === today ? null : () => onChange(today)}
       today={today}
     />
@@ -32,7 +36,7 @@ export function DayNav({ day, min, max, onChange, today = appToday() }: NavProps
 }
 
 /** The week in the page header: Monday to Sunday, any chosen day leads to its week. */
-export function WeekNav({ day, min, max, onChange, today = appToday() }: NavProps) {
+export function WeekNav({ day, min, max, onChange, onStep, today = appToday() }: StepNavProps) {
   const monday = startOfWeek(day);
   const sunday = addDays(monday, 6);
   return (
@@ -46,7 +50,7 @@ export function WeekNav({ day, min, max, onChange, today = appToday() }: NavProp
       max={max}
       back={{ label: 'Vorherige Woche', ended: addDays(monday, -1) < min }}
       forward={{ label: 'Nächste Woche', ended: sunday >= max }}
-      onStep={(dir) => onChange(addDays(monday, dir * 7))}
+      onStep={onStep ?? ((dir) => onChange(addDays(monday, dir * 7)))}
       onToday={monday === startOfWeek(today) ? null : () => onChange(today)}
       today={today}
     />

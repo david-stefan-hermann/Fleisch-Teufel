@@ -100,7 +100,7 @@ export function EditableNameList({
   empty,
   addTitle = `Neue ${noun}`,
 }: NameListProps) {
-  const [renaming, setRenaming] = useState<number | null>(null);
+  const [renaming, setRenaming] = useState<{ index: number; name: string } | null>(null);
   const [adding, setAdding] = useState(false);
   // A new add form per opening starts empty; closing keeps it while it fades.
   const addOpening = useOpenCount(adding);
@@ -118,7 +118,6 @@ export function EditableNameList({
 
   /** Standard names (the first `fixed`) are never deleted. */
   const removable = (index: number) => onRemove !== undefined && (fixed === undefined || index >= fixed);
-  const renamed = renaming === null ? undefined : names[renaming];
 
   return (
     <>
@@ -134,7 +133,7 @@ export function EditableNameList({
                 key={`${i}:${name}`}
                 title={name}
                 subtitle={subtitle?.(name, i)}
-                onOpen={onRename && (() => setRenaming(i))}
+                onOpen={onRename && (() => setRenaming({ index: i, name }))}
                 openIcon={<IconEdit className="size-5 text-muted-foreground" aria-hidden />}
                 // A list that deletes keeps the trash's column on every row, so the pencils line up:
                 // a name that cannot be deleted shows the lock there.
@@ -185,14 +184,20 @@ export function EditableNameList({
           <DialogContent>
             {/* A new form per row starts again from that row's name. */}
             <NameForm
-              key={renaming ?? 'closed'}
+              key={renaming ? renaming.index : 'closed'}
               title="Umbenennen"
-              name={renamed ?? ''}
+              name={renaming?.name ?? ''}
               maxLength={maxLength}
               onClose={() => setRenaming(null)}
               onSubmit={async (name) => {
-                if (renaming === null || name === names[renaming]) return null;
-                const answer = await onRename(renaming, name);
+                if (!renaming) return null;
+                // The list may have changed meanwhile (sync, another card): an own name is found by its name.
+                const { index, name: was } = renaming;
+                const standard = fixed !== undefined && index < fixed;
+                const at = standard || names[index] === was ? index : names.indexOf(was);
+                if (at < 0) return `„${was}“ gibt es nicht mehr`;
+                if (name === names[at]) return null;
+                const answer = await onRename(at, name);
                 if (typeof answer === 'string' && answer) return answer;
                 if (typeof answer === 'function') {
                   notify.undo('Umbenannt', () => {

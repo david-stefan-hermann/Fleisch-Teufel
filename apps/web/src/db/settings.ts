@@ -36,6 +36,8 @@ export const DEFAULT_SETTINGS: Settings = {
   dayStartHour: null,
   waterPhases: null,
   poses: null,
+  glucoseLowMmol: null,
+  glucoseHighMmol: null,
   look: null,
 };
 

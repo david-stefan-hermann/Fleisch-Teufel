@@ -9,10 +9,13 @@ import type { WeighIn } from './weighIns';
 /** The weight dialog of "Fortschritt", to be opened from everywhere on the desktop: it reads its data itself. */
 export function WeightDialog({
   entry,
+  date: day,
   onClose,
 }: {
   /** The weigh-in to change; `new` logs one; null is closed. */
   entry: 'new' | WeighIn | null;
+  /** The day a new weigh-in starts on; without it today. */
+  date?: ISODate;
   onClose: () => void;
 }) {
   const db = useDb();
@@ -34,7 +37,8 @@ export function WeightDialog({
       // A weigh-in opens once its record is read, never as a new one.
       open={entry === 'new' || (entry !== null && record !== null)}
       onOpenChange={(open) => !open && onClose()}
-      today={today}
+      // For a new weigh-in the dialog only takes its first date from this.
+      today={entry === 'new' ? (day ?? today) : today}
       entry={record}
       last={weights?.at(-1)?.kg ?? null}
       weights={weights}

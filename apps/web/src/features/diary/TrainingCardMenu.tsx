@@ -2,6 +2,7 @@ import type { ExerciseEntry, ISODate } from '@ft/shared';
 import { notify, notifyCopied } from '@/lib/notify';
 import { useDb } from '@/app/session';
 import { HeadMenu } from '@/components/HeadMenu';
+import type { PhoneTarget } from '@/features/desktop/frame/shellContext';
 import { copyTrainingToClipboard, type TrainingClipboard, type TrainingPart } from '@/db/clipboard';
 import { MAX_TRAINING_ITEMS, saveTrainingFromEntries, trainingItemsFromEntries } from '@/db/entries';
 import { fmtDate } from '@/lib/format';
@@ -22,6 +23,7 @@ export function TrainingCardMenu({
   trainings,
   yesterdayParts,
   clipboard,
+  onOpen,
 }: {
   date: ISODate;
   /** The day's trainings without the steps. */
@@ -30,6 +32,8 @@ export function TrainingCardMenu({
   yesterdayParts: readonly TrainingPart[];
   /** Copied trainings: the paste item only then. */
   clipboard: TrainingClipboard | null;
+  /** Where "Training eintragen" goes instead of the app's page (the desktop). */
+  onOpen?: (target: PhoneTarget) => void;
 }) {
   const db = useDb();
   const rememberStart = useRememberLogStart();
@@ -43,8 +47,11 @@ export function TrainingCardMenu({
         {
           kind: 'add',
           label: 'Training eintragen',
-          link: { to: '/exercise', search: { date } },
-          onSelect: () => rememberStart(date),
+          link: onOpen ? undefined : { to: '/exercise', search: { date } },
+          onSelect: () => {
+            rememberStart(date);
+            onOpen?.({ to: '/exercise', search: { date } });
+          },
         },
         filled &&
           yesterdayParts.length > 0 && {

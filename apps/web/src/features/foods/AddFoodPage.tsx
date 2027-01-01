@@ -34,6 +34,7 @@ import { SavedPicture } from '@/components/SavedPicture';
 import { EmptyState, ListHeading, Page } from '@/components/Page';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/Spinner';
+import { FileDrop } from '@/components/FileDrop';
 import { warmUpCamera } from '@/components/cameraWarmup';
 import { SearchScopeTabs } from '@/components/SearchScopeTabs';
 import { addFoodsToDraft, addFoodToDraft } from '@/db/aiDraft';
@@ -85,6 +86,7 @@ import { addItemsToTarget, targetGoneText } from '@/features/meals/addToTarget';
 import { aiItemOf } from '@/features/meals/MealAddView';
 import { useLeaveShoppingList } from '@/features/shopping/useShoppingList';
 import { useShoppingPick, type ShoppingPick } from '@/features/shopping/useShoppingPick';
+import { DishRow, useFoodPick } from './foodPick';
 import { SearchField } from '@/components/SearchField';
 import { UsageSubtitle } from '@/components/UsageSubtitle';
 
@@ -113,6 +115,8 @@ export function AddFoodPage() {
   const shoppingListId = parseShoppingInto(search.into)?.listId ?? null;
   const shopping = shoppingListId !== null;
   const pick = useShoppingPick(shoppingListId);
+  /** The week plan chooses from this page instead of logging. */
+  const planning = useFoodPick();
   useLeaveShoppingList(shoppingListId);
   /** Search params for links to the food page / scanner: keep the target (diary meal or `into`). */
   const linkSearch: FoodLinkSearch = {
@@ -161,7 +165,10 @@ export function AddFoodPage() {
   const local = useLiveQuery(
     async () =>
       searching && history && atShow
-        ? searchLocal(db, q, 40, history.usage, { meals: !shopping, pins: atShow.keys })
+        ? {
+            ...(await searchLocal(db, q, 40, history.usage, { meals: !shopping, pins: atShow.keys })),
+            q,
+          }
         : null,
     [db, q, searching, history, atShow, shopping],
   );
@@ -442,7 +449,8 @@ export function AddFoodPage() {
       // group (`into`) or to a shopping list involves no diary meal.
       actions={
         !into &&
-        !shopping && <HeaderMealPicker date={date} meal={meal} dm={dm} name={mn} onChange={pickMeal} />
+        !shopping &&
+        !planning && <HeaderMealPicker date={date} meal={meal} dm={dm} name={mn} onChange={pickMeal} />
       }
       headerExtra={
         <div className="grid gap-3">
@@ -478,23 +486,26 @@ export function AddFoodPage() {
             </Link>
           </Button>
           {ai !== 'off' && !forRow && (
-            <Button
-              variant="outline"
-              size="lg"
-              disabled={ai !== 'on'}
-              aria-label={
-                ai === 'offline'
-                  ? `${hasCamera ? 'Foto aufnehmen' : 'Aus Mediathek'} (nur online)`
-                  : undefined
-              }
-              onClick={() => {
-                warmUpCamera();
-                setPhotoOpen(true);
-              }}
-            >
-              {hasCamera ? <IconCamera aria-hidden /> : <IconLibrary aria-hidden />}
-              {hasCamera ? 'Foto aufnehmen' : 'Aus Mediathek'}
-            </Button>
+            <>
+              <FileDrop multiple disabled={ai !== 'on'} opens={() => setPhotoOpen(true)} />
+              <Button
+                variant="outline"
+                size="lg"
+                disabled={ai !== 'on'}
+                aria-label={
+                  ai === 'offline'
+                    ? `${hasCamera ? 'Foto aufnehmen' : 'Aus Mediathek'} (nur online)`
+                    : undefined
+                }
+                onClick={() => {
+                  warmUpCamera();
+                  setPhotoOpen(true);
+                }}
+              >
+                {hasCamera ? <IconCamera aria-hidden /> : <IconLibrary aria-hidden />}
+                {hasCamera ? 'Foto aufnehmen' : 'Aus Mediathek'}
+              </Button>
+            </>
           )}
         </div>
       )}
@@ -506,7 +517,15 @@ export function AddFoodPage() {
           onClose={() => setPhotoOpen(false)}
         />
       )}
-      <div id="food-search-results" data-flush-host="" role="tabpanel" aria-label="Ergebnisse">
+      <div
+        id="food-search-results"
+        data-flush-host=""
+        // The text the rows below were found for: they lag behind the field.
+        data-query={searching ? local?.q : q}
+        role="tabpanel"
+        aria-label="Ergebnisse"
+      >
+        {planning?.top?.(query)}
         {searching && (
           <>
             {local?.suggestion && (
@@ -762,7 +781,8 @@ export function MealRow({
   quick?: QuickState & { onClick: () => void };
 }) {
   return (
-    <ItemRow
+    <DishRow
+      dish={{ meal: m }}
       to={{ to: '/meals/$mealId', params: { mealId: m.id }, search }}
       leading={<SavedPicture kind="meal" photoId={m.photoId} alt="Meal" />}
       title={m.name}
@@ -861,8 +881,10 @@ function FoodRow({
   const amount = rowAmount(food, usage, userPortions);
   const origin = food.brand ?? (food.source === 'bls' ? 'BLS' : food.source === 'custom' ? 'Eigenes' : null);
   if (pick) return <PickRow id={food.id} name={food.name} origin={origin} pick={pick} />;
+  const rowed = rowFoodAmount(food, usage, userPortions);
   return (
-    <ItemRow
+    <DishRow
+      dish={{ food, amount: rowed }}
       to={{ to: '/food/$foodId', params: { foodId: food.id }, search }}
       title={food.name}
       subtitle={<UsageSubtitle count={count} parts={[origin, amount?.label]} />}
@@ -874,7 +896,7 @@ function FoodRow({
       }}
       trailing={quick && <QuickAddButton label={`${food.name} eintragen`} {...quick} />}
       onPage
-      {...swipe.food(food, rowFoodAmount(food, usage, userPortions))}
+      {...swipe.food(food, rowed)}
     />
   );
 }
@@ -973,7 +995,7 @@ function TabList({
         }
         if (row.kind === 'missing')
           return (
-            <ItemRow
+            <DishRow
               key={row.id}
               to={{ to: '/food/$foodId', params: { foodId: row.foodId }, search }}
               title={row.name}
@@ -984,8 +1006,9 @@ function TabList({
           );
         const r = row.recent;
         return (
-          <ItemRow
+          <DishRow
             key={row.id}
+            dish={{ entry: r.last }}
             to={{ to: '/food/$foodId', params: { foodId: r.foodId }, search }}
             title={r.name}
             subtitle={

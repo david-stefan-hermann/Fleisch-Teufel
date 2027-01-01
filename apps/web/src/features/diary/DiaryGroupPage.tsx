@@ -67,9 +67,10 @@ import { endpoints } from '@/lib/api';
 import { fmtGrams, fmtKcal } from '@/lib/format';
 import { goBackOr } from '@/lib/history';
 import { rememberIntoStart } from '@/lib/into';
+import { useTellDirty } from '@/lib/phoneWindow';
 import { cn } from '@/lib/utils';
 import { GroupPhotos } from './GroupPhotos';
-import { removeEntriesWithUndo } from './MealCard';
+import { removeEntriesWithUndo } from './mealActions';
 import { moveRowWithUndo } from './moveRow';
 import { useGroupPhotos } from './useGroupPhotos';
 
@@ -195,6 +196,7 @@ function DiaryGroupForm({
   const { stored, count: photoCount } = photos;
   const photoUndo = usePhotoUndo(photoCount >= MAX_ANALYSIS_PHOTOS);
   const dirty = isGroupDirty(draft, entries, data.name, meal) || photos.added.length > 0 || photos.coming;
+  useTellDirty(dirty);
   // The last ingredient can be removed: the group is not deleted by that (its trash does it), the actions
   // that need an ingredient wait.
   const hasItems = draft.items.length > 0;

@@ -108,6 +108,7 @@ export function ItemRow({
   editing = false,
   resting: rests = false,
   sortKey,
+  tabIndex,
   className,
   ...data
 }: {
@@ -179,6 +180,8 @@ export function ItemRow({
   resting?: boolean;
   /** The row's key in the `SortableList` around it: a long press drags it. */
   sortKey?: string;
+  /** The row itself takes the focus (a desktop list that has keys of its own). */
+  tabIndex?: number;
   className?: string;
 } & { [key: `data-${string}`]: string | undefined }) {
   const { dragging } = useRowDrag();
@@ -416,7 +419,19 @@ export function ItemRow({
         {row}
       </SortableRow>
     );
-  return <li {...data}>{row}</li>;
+  return (
+    <li
+      {...data}
+      tabIndex={tabIndex}
+      className={
+        tabIndex === undefined
+          ? undefined
+          : 'outline-none focus-visible:inset-ring-2 focus-visible:inset-ring-focus-ring'
+      }
+    >
+      {row}
+    </li>
+  );
 }
 
 /**

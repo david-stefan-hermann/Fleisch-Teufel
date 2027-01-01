@@ -1,4 +1,5 @@
 import { useHasCamera } from '@/hooks/useHasCamera';
+import { FileDrop } from '@/components/FileDrop';
 import { Callout } from '@/components/Callout';
 import { Footnote } from '@/components/Footnote';
 import { useNavigate, useSearch } from '@tanstack/react-router';
@@ -114,6 +115,7 @@ export function ScanPage() {
                 {ai === 'on' ? (
                   <>
                     {/* The label photo fills the new food; "Selbst anlegen" is the empty editor. */}
+                    <FileDrop multiple opens={() => create(state.code, true)} />
                     <Button onClick={() => create(state.code, true)}>
                       {hasCamera ? <IconLabel aria-hidden /> : <IconLibrary aria-hidden />}
                       {hasCamera ? 'Etikett fotografieren' : 'Etikett aus Mediathek'}

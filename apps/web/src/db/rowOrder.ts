@@ -44,3 +44,20 @@ export function renumberRows<E extends { id: string; loggedAt: number }>(
   );
   return { previous, changes };
 }
+
+/**
+ * The order of `keys` when the rows `moving` go before the row `before`, or to the end (null or unknown). They keep the
+ * order they are given in. Dropped on one of themselves they go before the next row that stays.
+ */
+export function placedKeys(
+  keys: readonly string[],
+  moving: readonly string[],
+  before: string | null,
+): string[] {
+  const going = new Set(moving);
+  const from = before === null ? -1 : keys.indexOf(before);
+  const next = from < 0 ? undefined : keys.slice(from).find((k) => !going.has(k));
+  const rest = keys.filter((k) => !going.has(k));
+  const at = next === undefined ? rest.length : rest.indexOf(next);
+  return [...rest.slice(0, at), ...going, ...rest.slice(at)];
+}

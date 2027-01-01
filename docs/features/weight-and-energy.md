@@ -23,13 +23,19 @@ Paths are relative to `apps/web/src` unless they start with `packages/` or `docs
 - Protein per kg of the current body weight without a cap; fat at least `FAT_FLOOR_PER_KG` (0,5 g/kg); carbs the rest.
   `macrosExceedKcal` gives the badge "Kalorienziel zu niedrig".
 - The onboarding takes the estimate from own data (`useExpenditure`) before the formula
-  (`calorieGoal(..., { expenditureKcal })`, line "aus deinen Daten" under the figure). Goal cards in the onboarding, a goal select in
-  the profile.
+  (`calorieGoal(..., { expenditureKcal })`, line "aus deinen Daten" under the figure). Goal cards in the onboarding, the choice
+  "Ziel" on the page "Ziele".
 - `features/goals/RecalcGoalCard.tsx` ("Neue Bedarfsrechnung") shows in today's diary while `onboardedAt` is set and
   `goalKind` is null. "Bisher" is the average day of the goal (`averageGoalDay`), the same figure as "Dein Ziel" on
   "Bedarf am Tag". "Neu" stays "–" while no target may be suggested (`maySuggest`: a creatine phase,
   before day 28), with the line of "Bedarf am Tag" that says when (`features/goals/suggestionWait.ts`, one for both).
   Its X sets `kv` `goalRecalc.dismissed` (this device); finishing the onboarding hides it everywhere.
+- The phone's "Ziele" (`features/goals/GoalsPage.tsx`) holds "Ziel" (goal kind, "Zielgewicht"), "Aktivität im Alltag" and
+  below them calories, macros and nutrients, with one "Speichern". "Profil" holds sex, birth date, height and
+  "Gewichtseingabe". A chosen goal sets kind and weekly rate (without a known weight the stored rate stays), never
+  calories or macros by itself. Only what changed is written: the chosen settings fields, the macro plan if it differs,
+  and a goals record only if calories, macros or nutrient targets differ ("Ziele geändert, gelten ab heute", else
+  "Ziele geändert"). "Rückgängig" takes back everything of the save.
 - Number ranges of the profile, the onboarding and the goals come from the schemas (`LIMITS`, `rangeError` in
   `lib/limits.ts`), never as numbers of their own: a height is 50 to 272 cm in the profile and the onboarding alike. The
   range stands under the field once it is left (`deferError`); while a value is refused, "Speichern", "Weiter" and the
@@ -53,9 +59,10 @@ Paths are relative to `apps/web/src` unless they start with `packages/` or `docs
   Read them with `earlierWeights`; everything that calculates or draws uses `kg` only.
 - `saveOnboarding` writes the settings through `saveSettings` inside its one transaction (no `base`).
 - Changed goals and profile values can be taken back (`notifyChanged`, `undoChange`): "Ziele geändert, gelten ab heute",
-  "Ziel ab heute von 2.000 auf 2.600 kcal geändert" (`ExpenditureCard`), "Profil geändert". A run of the onboarding over
+  "Ziel ab heute von 2.000 auf 2.600 kcal geändert" (`ExpenditureCard`), "Ziele geändert" (only goal, activity,
+  "Zielgewicht" or macro plan), "Profil geändert". A run of the onboarding over
   stored goals has one toast ("Ziele geändert" or "Ziele und Gewicht geändert") that takes back settings, goal and weight
-  together. The first goals replace nothing: a success toast without undo.
+  together. The first goals replace nothing: a success toast without undo, unless settings were changed with them.
 
 ## Measured expenditure (shared `expenditure.ts`)
 
@@ -129,4 +136,6 @@ One word per thing, everywhere (`apps/web/test/weight-words.test.ts` refuses the
 ## Desktop
 
 On a computer goals and weight are also shown by the pages `/overview` and `/weight`, with the same calculations and
-write functions ([`desktop.md`](desktop.md)).
+write functions ([`desktop.md`](desktop.md)). `/goals` shows a page of its own there: a goal chosen on it sets kind, rate and
+calories at once (`features/desktop/goals/chooseGoal.ts`), and the suggestion is the one of "Bedarf am Tag"
+(`features/goals/TargetSuggestion.tsx`), with the same "Berechnung" (`NeedCalculation.tsx`).

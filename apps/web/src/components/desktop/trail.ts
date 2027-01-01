@@ -46,7 +46,18 @@ export interface Arrival {
   pop?: boolean;
 }
 
-const DESKTOP_PATHS: ReadonlySet<string> = new Set(['/overview', '/analysis', '/weight']);
+/** The pages that show the period (`PeriodControls`), so choosing one is a step of the browser history there. */
+const DESKTOP_PATHS: ReadonlySet<string> = new Set([
+  '/nutrients',
+  '/overview',
+  '/analysis',
+  '/weight',
+  '/photos',
+  '/glucose',
+  '/goals',
+  '/trainings',
+]);
+export const showsPeriod = (path: string): boolean => DESKTOP_PATHS.has(path);
 const MARKS = 'trail';
 /** Older entries are forgotten: their pages keep the current choice. */
 const MARKS_KEPT = 100;

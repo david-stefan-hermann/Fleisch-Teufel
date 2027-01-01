@@ -15,6 +15,7 @@ import { PageShell } from '@/components/PageShell';
 import { Button } from '@/components/ui/button';
 import { usePageTitle } from '@/hooks/usePageTitle';
 import { goBackOr } from '@/lib/history';
+import { PageFrameContext, SaidTitleContext } from '@/lib/pageFrame';
 import { cn } from '@/lib/utils';
 
 interface PageProps {
@@ -84,6 +85,9 @@ export function Page({
     // Only this app's history counts: a deep link in a tab with other pages must not leave the app.
     goBackOr(router.history, 1, () => void router.navigate({ to: typeof back === 'string' ? back : '/' }));
   };
+  // In a card of a computer the card draws the page's head and footer (`PageCard`).
+  const frame = useContext(PageFrameContext);
+  if (frame) return frame({ actions, headerExtra, footer, children });
   const behind = pattern && <div ref={patternRef} aria-hidden className="page-pattern" />;
   const head = (
     <header
@@ -224,7 +228,16 @@ export function Section({
   /** Names a card without a title (a region for screen readers and tests). */
   'aria-label'?: string;
 }) {
-  const head = !!(title || action);
+  const said = useContext(SaidTitleContext);
+  const repeats =
+    said !== null &&
+    !action &&
+    !meta &&
+    !subtitle &&
+    !link &&
+    typeof title === 'string' &&
+    (said === true || said === title);
+  const head = !!(title || action) && !repeats;
   return (
     <section
       ref={ref}

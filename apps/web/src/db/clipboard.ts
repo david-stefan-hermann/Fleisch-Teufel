@@ -38,6 +38,7 @@ import {
 import type { UserDb } from './dexie';
 import type { LogTarget } from './diaryMeals';
 import type { MealPaste } from './mealDraft';
+import type { PlanCopy } from './plan';
 import type { TrainingPaste } from './trainingDraft';
 import {
   diaryParts,
@@ -72,6 +73,11 @@ export interface Clipboard {
   photoIds: string[] | null;
   /** Only `meal`: its rows, logged again with the same structure. `items` holds all their ingredients. */
   parts?: DiaryPart[];
+  /**
+   * Copied in the week plan: the dishes with their days, meals and portions, notes too. Only the plan pastes it; everybody
+   * else takes the food above, which is empty when only notes were copied.
+   */
+  plan?: PlanCopy;
   copiedAt: number;
 }
 
@@ -125,6 +131,26 @@ export async function readClipboard(db: UserDb, now = Date.now()): Promise<AnyCl
   return clip && !clipboardExpired(clip, now) ? clip : null;
 }
 
+/** Copies that read before they write and are not stored yet. */
+let running = 0;
+let copied: Promise<unknown> = Promise.resolve();
+
+/** Announces a copy, so that a paste right after it waits for it (`readClipboardSettled`). */
+export function whileCopying<T>(copy: Promise<T>): Promise<T> {
+  running++;
+  const done = copy.finally(() => void running--);
+  copied = Promise.allSettled([copied, done]);
+  return done;
+}
+
+export const isCopying = (): boolean => running > 0;
+
+/** What a paste takes: what the clipboard holds once the running copies are stored, never what a page read before. */
+export async function readClipboardSettled(db: UserDb): Promise<AnyClipboard | null> {
+  await copied;
+  return readClipboard(db);
+}
+
 /** Deletes the stored content once it has expired; something copied meanwhile stays. */
 export async function pruneClipboard(db: UserDb, now = Date.now()): Promise<void> {
   await db.transaction('rw', db.kv, async () => {
@@ -136,6 +162,10 @@ export async function pruneClipboard(db: UserDb, now = Date.now()): Promise<void
 
 /** The clipboard when it holds food (what meals paste), else null. */
 export const foodClipboard = (clip: AnyClipboard | null | undefined): Clipboard | null =>
+  clip && clip.kind !== 'training' && !(clip.plan && clip.items.length === 0) ? clip : null;
+
+/** The clipboard when the week plan can paste it: food, or copied notes. */
+export const planClipboard = (clip: AnyClipboard | null | undefined): Clipboard | null =>
   clip && clip.kind !== 'training' ? clip : null;
 
 /** The clipboard when it holds trainings (what the training card pastes), else null. */
@@ -480,6 +510,61 @@ export async function copySavedMealToClipboard(
     groupName: null,
     aiAnalysisId: null,
     photoIds: meal.photoId ? [meal.photoId] : null,
+    copiedAt: Date.now(),
+  });
+}
+
+/** Copies several saved meals: one group per meal, pasted like a copied diary meal. */
+export async function copySavedMealsToClipboard(
+  db: UserDb,
+  name: string,
+  meals: readonly Pick<Meal, 'id' | 'name' | 'items' | 'photoId'>[],
+): Promise<Clipboard> {
+  const parts: DiaryPart[] = meals.map((meal) => ({
+    kind: 'group',
+    items: entriesToMealItems(meal.items),
+    mealId: meal.id,
+    groupName: null,
+    aiAnalysisId: null,
+    photoIds: meal.photoId ? [meal.photoId] : null,
+  }));
+  const photo = meals.find((m) => m.photoId)?.photoId;
+  return putClipboard(db, {
+    kind: 'meal',
+    name: name.trim().slice(0, 120),
+    items: partsItems(parts),
+    mealId: null,
+    groupName: null,
+    aiAnalysisId: null,
+    photoIds: photo ? [photo] : null,
+    parts,
+    copiedAt: Date.now(),
+  });
+}
+
+/** Copies several foods at their amounts: one entry each, pasted like a copied diary meal. */
+export async function copyFoodsToClipboard(
+  db: UserDb,
+  name: string,
+  items: readonly MealItem[],
+): Promise<Clipboard> {
+  const parts: DiaryPart[] = items.map((item) => ({
+    kind: 'entry',
+    items: entriesToMealItems([item]),
+    mealId: null,
+    groupName: null,
+    aiAnalysisId: null,
+    photoIds: null,
+  }));
+  return putClipboard(db, {
+    kind: 'meal',
+    name: name.trim().slice(0, 120),
+    items: partsItems(parts),
+    mealId: null,
+    groupName: null,
+    aiAnalysisId: null,
+    photoIds: null,
+    parts,
     copiedAt: Date.now(),
   });
 }

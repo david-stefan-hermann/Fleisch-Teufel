@@ -1,9 +1,10 @@
 /**
  * Creates a demo account with one year of invented data (weights, meals with times, trainings, steps, goals,
- * notes, a creatine phase, a holiday, saved meals and trainings, own foods, shopping lists, progress photos)
- * through the real API, ending today. The same data for the same day; the weight follows the energy balance, so
+ * notes, a creatine phase, a holiday, saved meals and trainings, own foods, shopping lists, a week plan, progress
+ * photos) through the real API, ending today. The same data for the same day; the weight follows the energy balance, so
  * the app computes an expenditure and a forecast. Nothing of it belongs to a real person. Meant for a fresh
- * account; needs a running server with registration open.
+ * account; needs a running server with registration open. With the account in the server's `BOLUS_ACCOUNTS` also 90 days
+ * of invented glucose readings (SEED_GLUCOSE_DAYS), with hours and a few days missing.
  *
  *   pnpm --filter @ft/api seed:year
  *
@@ -22,6 +23,7 @@ import {
   metFor,
   N,
   parseISODate,
+  OWN_PLAN_SLOT,
   SHOPPING_STEP,
   shoppingCheckId,
   STEPS_MET,
@@ -46,10 +48,12 @@ import {
   type ISODate,
   type Meal,
   type Pin,
+  type PlanEntry,
   type Settings,
   type SyncTable,
   type WeightEntry,
 } from '@ft/shared';
+import { createHash } from 'node:crypto';
 
 const baseUrl = process.env.API_URL ?? 'http://localhost:3000';
 const email = process.env.SEED_EMAIL ?? 'demo@fleisch-teufel.local';
@@ -447,6 +451,8 @@ const settings: Settings = {
   dayStartHour: 5,
   waterPhases: [{ kind: 'creatine_load', start: CREATINE_START, days: 7, bufferDays: 7, offsetKg: 0.9 }],
   poses: ['Vorne', 'Seite', 'Hinten'],
+  glucoseLowMmol: null,
+  glucoseHighMmol: null,
   look: null,
 };
 
@@ -940,6 +946,48 @@ for (const [n, back] of [182, 6].entries()) {
   }
 }
 
+// ---------------------------------------------------------------- Week plan
+
+/** Per day of this and the next week: a saved meal for breakfast, lunch and dinner (null: none), then own meals. */
+const WEEK_PLAN: { meals: (string | null)[]; snack?: string; own?: string; note?: string }[] = [
+  { meals: ['m-hafer', 'm-linsen', 'm-lachs'] },
+  { meals: ['m-quark', 'm-couscous', 'm-bolognese'], own: 'm-apfel' },
+  { meals: ['m-hafer', 'm-haehnchen', 'm-thunfisch'], snack: 'm-shake' },
+  { meals: ['m-hafer', 'm-chili', 'm-lachs'] },
+  { meals: ['m-hafer', 'm-chili', 'm-abendbrot'], snack: 'm-shake' },
+  { meals: ['m-brot-ei', 'm-suesskartoffel', null], own: 'm-apfel', note: 'Essen bei Freunden' },
+  { meals: ['m-brot-ei', 'm-haehnchen', 'm-bolognese'] },
+  { meals: ['m-hafer', 'm-haehnchen', 'm-abendbrot'], snack: 'm-shake' },
+  { meals: ['m-hafer', 'm-linsen', 'm-lachs'], own: 'm-apfel' },
+  { meals: ['m-quark', 'm-chili', 'm-thunfisch'], snack: 'm-shake' },
+  { meals: ['m-hafer', 'm-couscous', null], own: 'm-apfel' },
+  { meals: ['m-hafer', null, null] },
+];
+const planEntries: PlanEntry[] = WEEK_PLAN.flatMap((day, n) => {
+  const date = addDays(TODAY, n - weekdayIndex(TODAY));
+  // Of today only the evening: the rest is in the diary.
+  if (date < TODAY) return [];
+  const rows = [
+    ...day.meals.map((mealId, slot) => ({ slot, mealName: null, mealId, name: null as string | null })),
+    { slot: 3, mealName: null, mealId: day.snack ?? null, name: null },
+    { slot: OWN_PLAN_SLOT, mealName: PRE_WORKOUT, mealId: day.own ?? null, name: null },
+    { slot: 2, mealName: null, mealId: null, name: day.note ?? null },
+  ];
+  return rows
+    .filter((r) => (r.mealId ?? r.name) && (date > TODAY || r.slot === 2))
+    .map((r, i) => ({
+      ...base(`demo-plan-${date}-${i}`),
+      date,
+      ...r,
+      items: null,
+      name: r.name ?? mealById.get(r.mealId!)!.name,
+      portions: 1,
+      position: SHOPPING_STEP,
+      loggedAt: null,
+    }));
+});
+add('planEntries', planEntries);
+
 // ---------------------------------------------------------------- Push
 
 add('settings', [settings]);
@@ -973,8 +1021,74 @@ for (let i = 0; i < records.length; i += 300) {
   if (rejected.length) throw new Error(`rejected: ${JSON.stringify(rejected.slice(0, 3))}`);
 }
 
+// ---------------------------------------------------------------- Glucose readings
+
+/**
+ * Invented glucose readings, one every 5 minutes: a slow swing over the night and the day, a rise after every logged meal
+ * by its carbs, a calm noise. Nothing in it follows a model of a body. Missing: two hours at every change of the sensor,
+ * now and then some hours, and three whole days.
+ */
+function glucoseReadings(days: number): { date: number; sgv: number }[] {
+  const STEP = 5 * 60_000;
+  const end = NOW - 2 * 60_000;
+  const meals = diaryMeals
+    .filter((m) => !m.deleted)
+    .map((m) => ({
+      at: m.eatenAt,
+      carbs: foodEntries
+        .filter((e) => e.diaryMealId === m.id)
+        .reduce((sum, e) => sum + get(e.nutrients, N.carbs), 0),
+      delay: 40 + rnd() * 25,
+      rise: 0.7 + rnd() * 0.9,
+    }))
+    .sort((a, b) => a.at - b.at);
+  const off: [number, number][] = [];
+  for (let d = 8; d < days; d += 10) off.push([end - d * 86_400_000, 2 * 3_600_000]);
+  for (let d = 3; d < days; d += 6)
+    off.push([end - d * 86_400_000 + rnd() * 50_000_000, (1 + rnd() * 5) * 3_600_000]);
+  if (days > 40) off.push([msAt(addDays(TODAY, -37), 6), 3 * 86_400_000]);
+  const out: { date: number; sgv: number }[] = [];
+  let noise = 0;
+  let firstMeal = 0;
+  for (let at = end - days * 86_400_000; at <= end; at += STEP) {
+    noise = noise * 0.93 + gauss() * 3.4;
+    const hour = new Date(at).getHours() + new Date(at).getMinutes() / 60;
+    let v = 116 + 14 * Math.sin(((hour - 3) / 24) * 2 * Math.PI) + noise * 2;
+    while (firstMeal < meals.length && meals[firstMeal]!.at < at - 5 * 3_600_000) firstMeal++;
+    for (let i = firstMeal; i < meals.length && meals[i]!.at < at; i++) {
+      const m = meals[i]!;
+      const t = (at - m.at) / 60_000 / m.delay;
+      v += m.carbs * m.rise * t * Math.exp(1 - t) - (m.carbs * m.rise * 0.45 * t * t * Math.exp(2 - t)) / 4;
+    }
+    if (off.some(([from, long]) => at >= from && at < from + long)) continue;
+    // A sensor is never exact to the second.
+    out.push({ date: Math.round(at + gauss() * 1500), sgv: Math.round(Math.min(380, Math.max(48, v))) });
+  }
+  return out;
+}
+
+const access = await call('/api/glucose/token', { method: 'POST' });
+let glucose = 0;
+if (access.ok) {
+  const { token } = (await access.json()) as { token: string };
+  const secret = createHash('sha1').update(token).digest('hex');
+  const readings = glucoseReadings(Number(process.env.SEED_GLUCOSE_DAYS ?? 90));
+  for (let i = 0; i < readings.length; i += 1000) {
+    const res = await fetch(`${baseUrl}/api/v1/entries`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'api-secret': secret },
+      body: JSON.stringify(
+        readings.slice(i, i + 1000).map((r) => ({ ...r, type: 'sgv', direction: 'Flat' })),
+      ),
+    });
+    if (!res.ok) throw new Error(`glucose upload failed: ${res.status}`);
+  }
+  glucose = readings.length;
+}
+
 const counts = new Map<string, number>();
 for (const r of records) counts.set(r.table, (counts.get(r.table) ?? 0) + 1);
 console.log(`Demo year ${FIRST_DAY} to ${TODAY} for ${email} (password: ${password}) on ${baseUrl}:`);
 for (const [table, n] of counts) console.log(`  ${table}: ${n}`);
 console.log(`  progress photos with images: ${photos}`);
+console.log(`  glucose readings: ${glucose || 'none (the account is not in BOLUS_ACCOUNTS)'}`);

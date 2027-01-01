@@ -1,7 +1,8 @@
 import { MAX_ANALYSIS_PHOTOS } from '@ft/shared';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { useDb } from '@/app/session';
-import { IconCamera } from '@/components/icons';
+import { FileDrop } from '@/components/FileDrop';
+import { IconCamera, IconLibrary } from '@/components/icons';
 import { PhotoCaptureSheet } from '@/components/PhotoCaptureSheet';
 import { PhotoStrip } from '@/components/PhotoStrip';
 import { DashedAddButton } from '@/components/tappable';
@@ -17,6 +18,7 @@ import { runPhotoJob } from '@/db/photoJobs';
 import { IMAGE_PRESETS } from '@/features/ai/image';
 import type { PhotoUndo } from '@/hooks/usePhotoUndo';
 import { errorMessage } from '@/lib/api';
+import { useHasCamera } from '@/hooks/useHasCamera';
 import { notify } from '@/lib/notify';
 import type { GroupPhotosState } from './useGroupPhotos';
 
@@ -59,6 +61,9 @@ export function GroupPhotos({
   onAnalyse?: (taken: readonly Blob[]) => void;
 }) {
   const db = useDb();
+  const hasCamera = useHasCamera();
+  const addLabel = hasCamera ? 'Foto aufnehmen oder wählen' : 'Aus Mediathek';
+  const AddIcon = hasCamera ? IconCamera : IconLibrary;
   const { draftKey, stored, added, count, sheet } = photos;
   // The page's draft of the newest render, for an undo that comes after further edits.
   const latest = useRef(onRestoreStored);
@@ -95,7 +100,7 @@ export function GroupPhotos({
             alt={`Foto von ${name}`}
             max={MAX_ANALYSIS_PHOTOS}
             busy={busy}
-            addLabel="Foto aufnehmen oder wählen"
+            addLabel={addLabel}
             onAdd={() => photos.openSheet()}
             onRemove={remove}
           >
@@ -103,17 +108,20 @@ export function GroupPhotos({
           </PhotoStrip>
         </div>
       ) : (
-        <DashedAddButton
-          className="mb-4"
-          icon={<IconCamera className="size-4 shrink-0" aria-hidden />}
-          onClick={() => photos.openSheet()}
-        >
-          Foto aufnehmen oder wählen
-        </DashedAddButton>
+        <>
+          <FileDrop multiple opens={() => photos.openSheet()} />
+          <DashedAddButton
+            className="mb-4"
+            icon={<AddIcon className="size-4 shrink-0" aria-hidden />}
+            onClick={() => photos.openSheet()}
+          >
+            {addLabel}
+          </DashedAddButton>
+        </>
       )}
       {sheet && (
         <PhotoCaptureSheet
-          title="Foto aufnehmen oder wählen"
+          title={addLabel}
           max={MAX_ANALYSIS_PHOTOS - count}
           preset={IMAGE_PRESETS.analysis}
           // "Analysieren" takes the camera flow's word, adding the editor's.

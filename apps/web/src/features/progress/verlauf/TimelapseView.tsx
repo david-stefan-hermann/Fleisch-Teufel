@@ -42,9 +42,9 @@ import {
 import { useChartWidth } from '@/hooks/useChartWidth';
 
 /** Milliseconds per photo. */
-const SPEEDS = { slow: 1200, normal: 600, fast: 250 } as const;
-type Speed = keyof typeof SPEEDS;
-const SPEED_OPTIONS: { value: Speed; label: string }[] = [
+export const SPEEDS = { slow: 1200, normal: 600, fast: 250 } as const;
+export type Speed = keyof typeof SPEEDS;
+export const SPEED_OPTIONS: { value: Speed; label: string }[] = [
   { value: 'slow', label: 'langsam' },
   { value: 'normal', label: 'normal' },
   { value: 'fast', label: 'schnell' },
@@ -59,7 +59,7 @@ const CHART_MIN_H = 240;
  * Loads the big images of a series in the background, at most four at a time, so the time lapse does not
  * wait for them (the stage shows the thumbnail until then).
  */
-function usePreload(series: readonly ProgressPhoto[]) {
+export function usePreload(series: readonly ProgressPhoto[]) {
   useEffect(() => {
     const queue = series.map((p) => progressMediaPath(p.mediaId));
     let alive = true;
@@ -80,6 +80,57 @@ function usePreload(series: readonly ProgressPhoto[]) {
   }, [series]);
 }
 
+/** Where the shown photo stands now; when it is gone, the next one (the one of its day first), else the last. */
+function placeOf(series: readonly ProgressPhoto[], shown: ProgressPhoto): number {
+  const same = series.findIndex((p) => p.id === shown.id);
+  if (same >= 0) return same;
+  const next = series.findIndex((p) => p.date >= shown.date);
+  return next >= 0 ? next : Math.max(0, series.length - 1);
+}
+
+/**
+ * Playing a series: the photo shown (and the one before, under it while fading), one step per tick. The place is held by
+ * the photo, so it stays when the photos change (another device, a new pose of one); another `pose` chosen starts anew.
+ */
+export function useLapse(series: ProgressPhoto[], speed: Speed, pose: string | null) {
+  const [at, setAt] = useState<{ pose: string | null; shown: ProgressPhoto | null; prev: string | null }>({
+    pose,
+    shown: null,
+    prev: null,
+  });
+  if (at.pose !== pose) setAt({ pose, shown: null, prev: null });
+  const shown = at.pose === pose ? at.shown : null;
+  const index = shown ? placeOf(series, shown) : 0;
+  const before = at.pose === pose ? series.findIndex((p) => p.id === at.prev) : -1;
+  const prev = before < 0 ? null : before;
+  const [playing, setPlaying] = useState(false);
+
+  const show = (next: number) =>
+    setAt({
+      pose,
+      shown: series[Math.max(0, Math.min(series.length - 1, next))] ?? null,
+      prev: series[index]?.id ?? null,
+    });
+
+  // One step per tick; the last photo stays one tick, then playing stops.
+  useEffect(() => {
+    if (!playing) return;
+    const timer = setTimeout(() => {
+      if (index >= series.length - 1) setPlaying(false);
+      else setAt({ pose, shown: series[index + 1]!, prev: series[index]!.id });
+    }, SPEEDS[speed]);
+    return () => clearTimeout(timer);
+  }, [playing, speed, series, index, pose]);
+
+  const toggle = () => {
+    if (playing) return setPlaying(false);
+    // At the end, play starts again from the first photo.
+    if (index >= series.length - 1) setAt({ pose, shown: series[0] ?? null, prev: null });
+    setPlaying(true);
+  };
+  return { index, prev, playing, show, toggle, stop: () => setPlaying(false) };
+}
+
 /**
  * C: the photos of a series one after the other, with the weight running along on the right. Play, pause,
  * scrub, speed and pose; the timer stops at the end and when the view changes (unmount).
@@ -87,30 +138,16 @@ function usePreload(series: readonly ProgressPhoto[]) {
 export function TimelapseView({ data, search }: { data: VerlaufData; search: VerlaufSearch }) {
   const { pose, poses, setPose } = usePoseFilter(data, search);
   const series = useMemo(() => photoSeries(data.photos, pose ?? ALL_POSES), [data.photos, pose]);
-  // The position belongs to the series it was set in: another pose starts at its first photo.
-  const [at, setAt] = useState<{ series: ProgressPhoto[]; index: number; prev: number | null }>({
-    series,
-    index: 0,
-    prev: null,
-  });
-  const index = at.series === series ? Math.min(at.index, series.length - 1) : 0;
-  const prev = at.series === series ? at.prev : null;
-  const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState<Speed>('normal');
+  const {
+    index,
+    prev,
+    playing,
+    show,
+    stop,
+    toggle: togglePlay,
+  } = useLapse(series, speed, search.pose ?? null);
   usePreload(series);
-
-  const show = (next: number) =>
-    setAt({ series, index: Math.max(0, Math.min(series.length - 1, next)), prev: index });
-
-  // One step per tick; the last photo stays one tick, then playing stops.
-  useEffect(() => {
-    if (!playing) return;
-    const timer = setTimeout(() => {
-      if (index >= series.length - 1) setPlaying(false);
-      else setAt({ series, index: index + 1, prev: index });
-    }, SPEEDS[speed]);
-    return () => clearTimeout(timer);
-  }, [playing, speed, series, index]);
 
   if (series.length === 0)
     return (
@@ -124,13 +161,6 @@ export function TimelapseView({ data, search }: { data: VerlaufData; search: Ver
   const tFirst = trendOn(data.trend, first.date);
   const tShown = trendOn(data.trend, photo.date);
   const change = tFirst !== undefined && tShown !== undefined ? round(tShown - tFirst, 2) : null;
-  const togglePlay = () => {
-    if (playing) return setPlaying(false);
-    // At the end, play starts again from the first photo.
-    if (index >= series.length - 1) setAt({ series, index: 0, prev: null });
-    setPlaying(true);
-  };
-
   return (
     <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
       <div>
@@ -189,7 +219,7 @@ export function TimelapseView({ data, search }: { data: VerlaufData; search: Ver
             value={index}
             disabled={series.length < 2}
             onChange={(v) => {
-              setPlaying(false);
+              stop();
               show(v);
             }}
           />
@@ -212,7 +242,7 @@ export function TimelapseView({ data, search }: { data: VerlaufData; search: Ver
             poses={poses}
             value={pose}
             onChange={(p) => {
-              setPlaying(false);
+              stop();
               setPose(p);
             }}
           />

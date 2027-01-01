@@ -96,6 +96,8 @@ describe('sync', () => {
       dayStartHour: 3,
       waterPhases: [{ kind: 'creatine_load', start: '2026-12-05', days: 7, bufferDays: 3, offsetKg: 1.5 }],
       poses: ['Vorne', 'Rücken', 'Arme seitlich'],
+      glucoseLowMmol: 4.2,
+      glucoseHighMmol: 8.5,
       look: { 'app.theme': { v: 'dark', at: 5 }, 'desk.overview.hidden': { v: ['stats'], at: 6 } },
     };
     const goal = {
@@ -354,6 +356,37 @@ describe('sync', () => {
         table: 'shoppingLists',
         data: { id: 'list-2', updatedAt: 5, deleted: false, name: '', position: 2048, purgedAt: null },
       },
+      // The week plan: a saved meal, ingredients in an own meal, a note.
+      ...[
+        {
+          slot: 1,
+          mealName: null,
+          mealId: meal.id,
+          items: null,
+          name: 'Porridge',
+          loggedAt: 1_797_000_000_000,
+        },
+        { slot: 3, mealName: 'Pre-Workout', mealId: null, items: meal.items, name: 'Hafer', loggedAt: null },
+        {
+          slot: 2,
+          mealName: null,
+          mealId: null,
+          items: null,
+          name: 'Essen bei „Freunden“ 🥚',
+          loggedAt: null,
+        },
+      ].map((p, i) => ({
+        table: 'planEntries',
+        data: {
+          id: `plan-${i}`,
+          updatedAt: 5,
+          deleted: i === 2,
+          date: '2026-10-08',
+          portions: 1.25,
+          position: 1024 + 1 / 2 ** 30,
+          ...p,
+        },
+      })),
       {
         table: 'shoppingGroups',
         data: {
@@ -377,6 +410,7 @@ describe('sync', () => {
           autoNamed: null,
           // Halved again and again by moves to the same place: every digit counts for the order.
           position: 1024 + 1 / 2 ** 30,
+          origin: 'Chili con Carne, Rührei',
         },
       },
       {
@@ -390,6 +424,7 @@ describe('sync', () => {
           text: 'Fotos',
           autoNamed: true,
           position: 2048,
+          origin: null,
         },
       },
       {
@@ -491,6 +526,11 @@ describe('sync', () => {
       stepsMinimum: null,
       addStepsCalories: null,
     };
+    // An entry of a shopping list before it knew what it is for.
+    const oldShoppingItem = {
+      ...{ id: 'item-old', updatedAt: 7, deleted: false, listId: 'list-1', groupId: null, text: 'Milch' },
+      ...{ autoNamed: null, position: 4096 },
+    };
     const before = (await pullAll(alice)).cursor;
     const r = await alice.post('/api/sync/push', {
       records: [
@@ -498,9 +538,10 @@ describe('sync', () => {
         { table: 'exerciseEntries', data: oldExercise },
         { table: 'exerciseTemplates', data: oldTemplate },
         { table: 'settings', data: oldSettings },
+        { table: 'shoppingItems', data: oldShoppingItem },
       ],
     });
-    expect(r.json).toMatchObject({ applied: 4, stale: [], rejected: [] });
+    expect(r.json).toMatchObject({ applied: 5, stale: [], rejected: [] });
     const { changes } = await pullAll(alice, before);
     expect(changes.find((c) => c.data.id === oldEntry.id)?.data).toEqual({
       ...oldEntry,
@@ -529,6 +570,7 @@ describe('sync', () => {
       photoId: null,
       purgedAt: null,
     });
+    expect(changes.find((c) => c.data.id === 'item-old')?.data).toEqual({ ...oldShoppingItem, origin: null });
     expect(changes.find((c) => c.table === 'settings')?.data).toEqual({
       ...oldSettings,
       goalKind: null,
@@ -537,10 +579,46 @@ describe('sync', () => {
       dayStartHour: null,
       waterPhases: null,
       poses: null,
+      glucoseLowMmol: null,
+      glucoseHighMmol: null,
       // What the account chose stays, as a version 1 ms newer (`absorbLook`).
       look: { 'app.theme': { v: 'dark', at: 5 }, 'desk.overview.hidden': { v: ['stats'], at: 6 } },
       updatedAt: oldSettings.updatedAt + 1,
     });
+  });
+
+  it('takes a planned entry within its limits only', async () => {
+    const before = (await pullAll(alice)).cursor;
+    const ok = {
+      id: 'plan-min',
+      updatedAt: 5,
+      deleted: false,
+      date: '2026-10-08',
+      slot: 1,
+      name: 'A',
+      position: 1,
+    };
+    const push = async (over: object) =>
+      (await alice.post('/api/sync/push', { records: [{ table: 'planEntries', data: { ...ok, ...over } }] }))
+        .json;
+    // The fields that may be missing have their defaults.
+    expect(await push({})).toMatchObject({ applied: 1, rejected: [] });
+    expect((await pullAll(alice, before)).changes[0]!.data).toEqual({
+      ...ok,
+      ...{ mealName: null, mealId: null, items: null, portions: 1, loggedAt: null },
+    });
+    for (const over of [
+      { slot: 4 },
+      { name: '' },
+      { name: 'x'.repeat(201) },
+      { portions: 0 },
+      { portions: 10_001 },
+      { items: [] },
+      { date: 'morgen' },
+      { mealName: 'x'.repeat(41) },
+      { id: 'x'.repeat(57) },
+    ])
+      expect((await push({ updatedAt: 6, ...over })).rejected, JSON.stringify(over)).toHaveLength(1);
   });
 
   it('keeps an empty pose list apart from null', async () => {
@@ -567,6 +645,43 @@ describe('sync', () => {
     ).toEqual([]);
     const { changes } = await pullAll(c);
     expect(changes.find((x) => x.table === 'settings')?.data.poses).toEqual([]);
+  });
+
+  it('refuses a limit of the glucose range out of its own', async () => {
+    const push = async (over: object) =>
+      (
+        await alice.post('/api/sync/push', {
+          records: [
+            {
+              table: 'settings',
+              data: {
+                ...{
+                  id: 'profile',
+                  updatedAt: 7,
+                  deleted: false,
+                  sex: null,
+                  birthDate: null,
+                  heightCm: null,
+                },
+                ...{
+                  activityLevel: 'light',
+                  targetWeightKg: null,
+                  weeklyRateKg: 0,
+                  mealNames: ['A', 'B', 'C', 'D'],
+                },
+                ...{ addExerciseCalories: true, onboardedAt: null, ...over },
+              },
+            },
+          ],
+        })
+      ).json;
+    for (const over of [
+      { glucoseLowMmol: 2.9 },
+      { glucoseLowMmol: 7.1 },
+      { glucoseHighMmol: 4.9 },
+      { glucoseHighMmol: 15.1 },
+    ])
+      expect((await push(over)).rejected, JSON.stringify(over)).toHaveLength(1);
   });
 
   it('no look makes a push of the settings fail', async () => {

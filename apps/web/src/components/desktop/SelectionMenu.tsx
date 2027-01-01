@@ -14,6 +14,7 @@ type Items = readonly (HeadMenuItem | false | null | undefined)[];
  */
 export function SelectionMenu({
   count,
+  hidden = 0,
   single = false,
   items,
   group,
@@ -24,6 +25,8 @@ export function SelectionMenu({
 }: {
   /** How many are marked. */
   count: number;
+  /** So many of them the list does not show right now (search, filters): said beside the count. */
+  hidden?: number;
   /** Nothing is marked, but one entry is chosen: the menu acts on it. */
   single?: boolean;
   /** What one does with the selection; there only while something is chosen or marked. */
@@ -32,7 +35,8 @@ export function SelectionMenu({
   group?: HeadMenuGroup | null;
   onClear: () => void;
   /** The tile's menu that is always there. */
-  tile?: { label: string; items: Items };
+  /** `working`: something long it started is running (the ⋯ is the spinner). */
+  tile?: { label: string; items: Items; group?: HeadMenuGroup | null; working?: boolean };
   label?: string;
   className?: string;
 }) {
@@ -53,6 +57,11 @@ export function SelectionMenu({
           aria-live="polite"
         >
           {count} ausgewählt
+          {hidden > 0 && (
+            <span className="ml-2 text-sm font-normal text-muted-foreground">
+              davon {hidden} ausgeblendet
+            </span>
+          )}
         </span>
       )}
       <span inert={!on} className={cn(!on && 'invisible')}>
@@ -62,8 +71,9 @@ export function SelectionMenu({
         <span inert={!tile && !acts} className={cn(!tile && !acts && 'invisible')}>
           <HeadMenu
             label={tile?.label ?? label}
+            working={tile?.working}
             items={[...(acts ? items : []), ...(tile?.items ?? (acts ? [] : items))]}
-            group={acts ? group : null}
+            group={(acts && group) || tile?.group || null}
           />
         </span>
       )}

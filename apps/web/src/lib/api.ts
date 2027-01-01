@@ -134,8 +134,9 @@ export const endpoints = {
   sortShopping: (request: ShoppingSortRequest) =>
     api<ShoppingSortResult>('/api/ai/shopping-sort', { ...json(request), timeoutMs: 40_000 }),
   shoppingAccesses: () => api<{ tokens: ShoppingAccess[] }>('/api/shopping/tokens'),
-  createShoppingAccess: (name: string) =>
-    api<{ id: string; token: string; name: string }>('/api/shopping/tokens', json({ name })),
+  /** `replaces`: the id of the access that ends with it. */
+  createShoppingAccess: (name: string, replaces?: string) =>
+    api<{ id: string; token: string; name: string }>('/api/shopping/tokens', json({ name, replaces })),
   deleteShoppingAccess: (id: string) =>
     api<{ ok: true }>(`/api/shopping/tokens/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   /** 1 to 3 photos of a food label in one multipart request (field `image` repeated). */

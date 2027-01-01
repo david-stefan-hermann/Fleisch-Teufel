@@ -1,11 +1,18 @@
 /** Glucose readings from the iPhone (Nightscout protocol) and the routes the app reads them with. Invented values. */
-import { GLUCOSE_KEEP_MS, GLUCOSE_RECENT_MS, type GlucoseRecent } from '@ft/shared';
-import { eq } from 'drizzle-orm';
+import {
+  GLUCOSE_HISTORY_MAX_MS,
+  GLUCOSE_OLDEST_AT,
+  GLUCOSE_RECENT_MS,
+  type GlucoseHistory,
+  type GlucoseRecent,
+} from '@ft/shared';
+import { eq, sql } from 'drizzle-orm';
 import { createHash } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app.js';
-import { apiTokens, glucoseReadings, users } from '../src/db/schema.js';
-import { cleanupGlucose, runMaintenance } from '../src/maintenance.js';
+import { apiTokens, glucoseReadings } from '../src/db/schema.js';
+import { historyOf } from '../src/glucose/readings.js';
+import { runMaintenance } from '../src/maintenance.js';
 import { createTestContext, registeredClient, TestClient, type TestCtx } from './helpers.js';
 
 const NOW = Date.UTC(2026, 11, 28, 12, 0, 0);
@@ -356,30 +363,139 @@ describe('delete', () => {
   });
 });
 
-describe('24 hours', () => {
-  it('accepts older readings without keeping them', async () => {
-    const r = await upload([sgv(24 * 60, 101), sgv(7 * 24 * 60, 102), sgv(24 * 60 - 1, 103)]);
+describe('kept for good', () => {
+  it('keeps readings of any age, only not those of a clock that was never set', async () => {
+    const r = await upload([
+      sgv(24 * 60, 101),
+      sgv(400 * 24 * 60, 102),
+      sgv(5, 103),
+      { ...sgv(1, 104), date: GLUCOSE_OLDEST_AT - 1 },
+      { ...sgv(1, 105), date: 0 },
+    ]);
     expect(r.status).toBe(200);
-    expect((await stored()).map((x) => x.mgdl)).toEqual([103]);
+    expect(r.json).toEqual([]);
+    expect((await stored()).map((x) => x.mgdl)).toEqual([102, 101, 103]);
   });
 
-  it('never answers an older reading, and the housekeeping deletes it', async () => {
-    await upload([sgv(60, 101), sgv(5, 102)]);
+  it('survives the housekeeping', async () => {
+    await upload([sgv(400 * 24 * 60, 101), sgv(25 * 60, 102), sgv(5, 103)]);
+    now = NOW + 800 * 24 * HOUR;
+    await runMaintenance(ctx.db);
+    expect((await stored()).map((x) => x.mgdl)).toEqual([101, 102, 103]);
+  });
+
+  /** What used to rest on the 24 hours answers as before, whatever lies further back. */
+  it('changes nothing for the bolus panel, the program and the access', async () => {
+    await upload([sgv(60, 101), sgv(30 * 24 * 60, 88), sgv(26, 99), sgv(5, 102)]);
     expect((await recent()).map((r) => r.mgdl)).toEqual([102]);
+    for (const path of ['/api/v1/entries', '/api/v1/entries.json?count=10', '/api/v1/entries/sgv.json'])
+      expect((await phone.get(path)).json, path).toEqual([]);
     now = NOW + 25 * HOUR;
     expect(await recent()).toEqual([]);
-    expect(await cleanupGlucose(ctx.db, NOW - 5 * MIN + GLUCOSE_KEEP_MS - 1)).toBe(1);
-    expect((await stored()).map((x) => x.mgdl)).toEqual([102]);
-    expect(await cleanupGlucose(ctx.db, now)).toBe(1);
-    expect(await stored()).toEqual([]);
+    expect(await stored()).toHaveLength(4);
+    expect((await phone.get('/api/v1/experiments/test')).status).toBe(200);
+    expect((await alice.get('/api/glucose/status')).json).toMatchObject({
+      configured: true,
+      lastUsedAt: now,
+    });
+  });
+});
+
+describe('history', () => {
+  const history = async (from: number, to: number, c = alice) => {
+    const r = await c.get(`/api/glucose/history?from=${from}&to=${to}`);
+    expect(r.status).toBe(200);
+    expect(r.headers.get('cache-control')).toBe('no-store');
+    const { first, at, mgdl } = r.json as GlucoseHistory;
+    let t = 0;
+    return { first, readings: at.map((step, i) => [(t += step), mgdl[i]]) };
+  };
+
+  it('answers the readings of the range, oldest first, and when the first one was', async () => {
+    expect(await history(0, HOUR)).toEqual({ first: null, readings: [] });
+    await upload([sgv(5, 111), sgv(15, 99), sgv(10, 104), sgv(60, 90)]);
+    expect(await history(NOW - 15 * MIN, NOW - 5 * MIN)).toEqual({
+      first: NOW - 60 * MIN,
+      readings: [
+        [NOW - 15 * MIN, 99],
+        [NOW - 10 * MIN, 104],
+      ],
+    });
   });
 
-  it('is part of the daily run', async () => {
+  it('refuses a range that is none or too long', async () => {
+    for (const q of [
+      '',
+      '?from=1',
+      '?from=a&to=5',
+      '?from=5&to=5',
+      '?from=6&to=5',
+      '?from=-5&to=5',
+      `?from=0&to=${GLUCOSE_HISTORY_MAX_MS + 1}`,
+    ])
+      expect((await alice.get(`/api/glucose/history${q}`)).status, q).toBe(400);
+    expect((await alice.get(`/api/glucose/history?from=0&to=${GLUCOSE_HISTORY_MAX_MS}`)).status).toBe(200);
+  });
+
+  it('is only for the own account and only with the feature', async () => {
+    await upload([sgv(5, 111)]);
+    expect(await history(NOW - HOUR, NOW, bob)).toEqual({ first: null, readings: [] });
+    const q = `/api/glucose/history?from=${NOW - HOUR}&to=${NOW}`;
+    expect((await mallory.get(q)).status).toBe(403);
+    expect((await new TestClient(ctx.app).get(q)).status).toBe(401);
+    expect((await phone.get(q)).status).toBe(401);
+  });
+
+  it('thins out what is too much and keeps every low and high', async () => {
     const [row] = await ctx.db.select({ userId: apiTokens.userId }).from(apiTokens);
-    await ctx.db
-      .insert(glucoseReadings)
-      .values({ userId: row!.userId, measuredAt: Date.now() - 25 * HOUR, mgdl: 100, trend: 'Flat' });
-    await runMaintenance(ctx.db);
+    await ctx.db.insert(glucoseReadings).values(
+      Array.from({ length: 600 }, (_, i) => ({
+        userId: row!.userId,
+        measuredAt: NOW - (600 - i) * MIN,
+        mgdl: i === 301 ? 45 : i === 402 ? 333 : 100 + (i % 7),
+        trend: 'Flat' as const,
+      })),
+    );
+    const range = { from: NOW - 600 * MIN, to: NOW };
+    expect((await historyOf(ctx.db, row!.userId, range, 600)).mgdl).toHaveLength(600);
+    const thin = await historyOf(ctx.db, row!.userId, range, 100);
+    expect(thin.mgdl.length).toBeLessThanOrEqual(100);
+    expect(thin.mgdl.length).toBeGreaterThan(80);
+    expect(Math.min(...thin.mgdl)).toBe(45);
+    expect(Math.max(...thin.mgdl)).toBe(333);
+    expect(thin.at.slice(1).every((step) => step > 0)).toBe(true);
+  });
+
+  it('answers a year of readings', async () => {
+    const [row] = await ctx.db.select({ userId: apiTokens.userId }).from(apiTokens);
+    await ctx.db.execute(sql`
+      insert into glucose_readings (user_id, measured_at, mgdl, trend)
+      select ${row!.userId}::uuid, ${NOW}::bigint - i * 300000::bigint, 80 + (i % 90)::int, 'Flat'
+      from generate_series(1, 105120) i`);
+    const began = performance.now();
+    const { readings } = await history(NOW - 365 * 24 * HOUR, NOW);
+    expect(readings).toHaveLength(105_120);
+    expect(performance.now() - began).toBeLessThan(5000);
+  });
+});
+
+describe('deleting the readings', () => {
+  it('deletes those of the own account, for good; the access stays', async () => {
+    await upload([sgv(5, 103), sgv(500 * 24 * 60, 90)]);
+    await upload([sgv(5, 140)], zukka(await newToken(bob)));
+    expect((await new TestClient(ctx.app).req('DELETE', '/api/glucose/readings')).status).toBe(401);
+    expect((await phone.req('DELETE', '/api/glucose/readings')).status).toBe(401);
+    expect((await alice.req('DELETE', '/api/glucose/readings')).json).toEqual({ n: 2 });
+    expect((await stored()).map((x) => x.mgdl)).toEqual([140]);
+    expect((await upload([sgv(1, 110)])).status).toBe(200);
+  });
+
+  it('is possible for an account that lost the feature', async () => {
+    await upload([sgv(5, 103)]);
+    const without = createApp({ ...ctx.deps, env: { ...ctx.deps.env, BOLUS_ACCOUNTS: [] } });
+    const session = new TestClient(without);
+    session.cookie = alice.cookie;
+    expect((await session.req('DELETE', '/api/glucose/readings')).json).toEqual({ n: 1 });
     expect(await stored()).toEqual([]);
   });
 });
@@ -429,7 +545,8 @@ describe('privacy', () => {
       const entry = { type: 'sgv', date: Date.now(), sgv: 100, direction: 'Flat' };
       expect((await zukka(token, carol.app).post('/api/v1/entries', [entry])).status).toBe(200);
       expect(await carol.db.select().from(glucoseReadings)).toHaveLength(1);
-      await carol.db.delete(users);
+      const gone = await c.req('DELETE', '/api/auth/account', { password: 'secret-password' });
+      expect(gone.status).toBe(200);
       expect(await carol.db.select().from(glucoseReadings)).toEqual([]);
     } finally {
       await carol.close();
@@ -444,6 +561,7 @@ describe('privacy', () => {
       await ctx.db.execute('alter table glucose_readings rename column mgdl to gone');
       expect((await upload([sgv(5, 237)])).status).toBe(500);
       expect((await alice.get('/api/glucose/recent')).status).toBe(500);
+      expect((await alice.get(`/api/glucose/history?from=${now - HOUR}&to=${now}`)).status).toBe(500);
       const lines = error.mock.calls.flat().join('\n');
       expect(lines).toContain('glucose request failed');
       expect(lines).not.toContain('237');

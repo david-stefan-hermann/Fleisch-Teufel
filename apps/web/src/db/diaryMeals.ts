@@ -23,10 +23,10 @@ import {
   type PendingMealItem,
   type Settings,
 } from '@ft/shared';
-import type { AiQueueItem, UserDb } from './dexie';
-import { renumberRows } from './rowOrder';
+import type { AiQueueItem, Change, UserDb } from './dexie';
+import { placedKeys, renumberRows, rowKey } from './rowOrder';
 import { DEFAULT_SETTINGS, saveSettings } from './settings';
-import { saveRecord, patchRecord, upsertRecord } from './write';
+import { saveRecord, patchRecord, trackChange, upsertRecord } from './write';
 
 /** A meal of a day on this device: the analyses that still wait stand in it. */
 export type DiaryDayMeal = DayMeal<AiQueueItem>;
@@ -83,7 +83,8 @@ export interface MealChoice {
 /** What an entry was attached to before a move, for "Rückgängig". */
 export type EntryMealPlace = Pick<FoodEntry, 'id' | 'meal' | 'diaryMealId'>;
 
-async function mealNames(db: UserDb) {
+/** The four standard names, what meals without a record are called and the start of the day. */
+export async function mealNames(db: UserDb) {
   const settings = await db.settings.get(SETTINGS_ID);
   const standard = settings?.mealNames ?? [...DEFAULT_MEAL_NAMES];
   return {
@@ -457,6 +458,40 @@ export async function moveEntriesToDiaryMeal(
     // The queue is outside this transaction, and only the entries matter here.
     const day = await buildDay(db, target.date, []);
     return moveInto(db, day, ids, target, target);
+  });
+}
+
+/**
+ * Puts entries of a day at a place among the rows of one meal: before the row `before` (`rowKey`), or at the end with
+ * null. Those of other meals move there (`moveEntriesToDiaryMeal`), then the rows take the order the drag inside a meal
+ * writes (`reorderMealEntries`: the same times, handed out anew). Null when nothing changed. `change` is for `undoChange`:
+ * the times of several entries belong together, so all of them go back, or none when one was changed since.
+ */
+export async function placeEntriesInMeal(
+  db: UserDb,
+  ids: readonly string[],
+  target: DiaryDayMeal,
+  before: string | null,
+): Promise<{ moved: number; change: Change } | null> {
+  return db.transaction('rw', [db.foodEntries, db.diaryMeals, db.settings, db.outbox], async () => {
+    const change = trackChange();
+    const { date, id: mealId } = target;
+    const moved = await moveInto(db, await buildDay(db, date, []), ids, target, target);
+    const rows = groupDiaryEntries(
+      (await buildDay(db, date, [])).find((m) => m.id === mealId)?.entries ?? [],
+    );
+    const keyOf = (id: string) =>
+      rows.find((r) => (r.kind === 'entry' ? r.entry.id === id : r.entries.some((e) => e.id === id)));
+    const moving = ids.flatMap((id) => {
+      const row = keyOf(id);
+      return row ? [rowKey(row)] : [];
+    });
+    const keys = rows.map(rowKey);
+    const next = placedKeys(keys, moving, before);
+    const previous = next.some((k, i) => k !== keys[i])
+      ? await reorderMealEntries(db, date, mealId, next)
+      : [];
+    return moved.length > 0 || previous.length > 0 ? { moved: moved.length, change } : null;
   });
 }
 
