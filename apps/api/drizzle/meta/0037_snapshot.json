@@ -1,5 +1,5 @@
 {
-  "id": "59f74537-dc03-4bec-b014-ea0596286492",
+  "id": "a4e1efb5-8b20-4bd7-945f-504a423eb07f",
   "prevId": "fe8b995b-4c91-4aa7-aaaf-074e6ee5a8dd",
   "version": "7",
   "dialect": "postgresql",
@@ -1153,6 +1153,12 @@
         "distance_m": {
           "name": "distance_m",
           "type": "double precision",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "from_plan": {
+          "name": "from_plan",
+          "type": "jsonb",
           "primaryKey": false,
           "notNull": false
         },

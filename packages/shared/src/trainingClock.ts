@@ -70,6 +70,9 @@ export function atClock(date: string, time: string, dayStartHour: number): numbe
   return new Date(y, m - 1, h < dayStartHour ? d + 1 : d, h, min).getTime();
 }
 
+/** What `baseMs` can hold, either way. */
+const MAX_BASE_MS = MAX_MINUTES * MINUTE;
+
 const minutesOf = (ms: number) => Math.min(MAX_MINUTES, Math.round(ms / MINUTE));
 
 /**
@@ -90,7 +93,8 @@ export function finishClock(
 
 /**
  * The clock of a finished session that goes on. On the same day the time since counts as a pause and it runs; on an
- * older one it stands until somebody resumes it. What the duration has more or less than the log goes into `baseMs`.
+ * older one it stands until somebody resumes it. What the duration has more or less than the log goes into `baseMs`; a log
+ * that ran days longer than the duration (a forgotten clock) is given up for it.
  */
 export function reopenClock(
   s: Pick<TrainingSession, 'log' | 'baseMs' | 'minutes'>,
@@ -105,6 +109,32 @@ export function reopenClock(
   if (s.minutes === null) baseMs = null;
   else if (!log.length || minutesOf(runTime({ log, baseMs }, at)) !== s.minutes)
     baseMs = s.minutes * MINUTE - elapsed(log, at);
+  if (baseMs !== null && baseMs < -MAX_BASE_MS)
+    return {
+      log: isToday ? [{ t: Math.max(at, end?.t ?? 0), kind: 'start' }] : null,
+      baseMs: s.minutes! * MINUTE,
+    };
   if (isToday && log.length) log.push({ t: Math.max(at, log.at(-1)!.t), kind: 'resume' });
   return { log: log.length ? log : null, baseMs };
+}
+
+/** Long before the events a log may have (`MAX_CLOCK_EVENTS`): what one step adds always fits. */
+export const FULL_LOG = 180;
+
+/**
+ * The clock with a log that got too long cut at its beginning: the time of the first stretches goes into `baseMs`. It runs
+ * or stands as before, with the same duration. Every session that is written passes here.
+ */
+export function shortened<C extends Clock>(c: C): C {
+  const log = c.log ?? [];
+  if (log.length <= FULL_LOG) return c;
+  const from = log.findIndex((e, i) => i >= log.length - FULL_LOG && e.kind === 'resume');
+  const cut = from < 0 ? log.length : from;
+  const baseMs = Math.round((c.baseMs ?? 0) + elapsed(log.slice(0, cut), log[cut - 1]!.t));
+  const rest = log.slice(cut).map((e, i) => (i === 0 ? { ...e, kind: 'start' as const } : e));
+  return {
+    ...c,
+    log: rest.length ? rest : null,
+    baseMs: Math.max(-MAX_BASE_MS, Math.min(MAX_BASE_MS, baseMs)),
+  };
 }

@@ -28,10 +28,10 @@ import {
   reopenClock,
   reopenSession as reopened,
   rowPlace,
-  runTime,
   sessionEntryId,
   setKeysOf,
   setLabel,
+  shortened,
   shortId,
   shownSets,
   stableStringify,
@@ -61,7 +61,7 @@ import type { Table } from 'dexie';
 import { changing } from './change';
 import type { Change, UserDb } from './dexie';
 import { readTrainingWeight } from './entries';
-import { deleteRecord, patchRecord, purgedFields, upsertRecord } from './write';
+import { deleteRecord, patchRecord, purgedFields, settleStored, upsertRecord } from './write';
 
 /** The tables every write here may touch. */
 const tables = (db: UserDb): Table[] => [
@@ -170,24 +170,20 @@ async function sessionNow(db: UserDb, id: string): Promise<TrainingSession | und
   return session && effectiveSession(session, await db.exerciseEntries.get(sessionEntryId(id)));
 }
 
-/** Writes a session and what follows from it for its diary entry (`entryFor`). `after`: on top of `sessionNow`. */
-async function writeSession(db: UserDb, after: TrainingSession): Promise<void> {
+/**
+ * Writes a session and what follows from it for its diary entry (`entryFor`). `after`: on top of `sessionNow`. What was
+ * done in the diary since is taken in first: this write builds on it.
+ */
+async function writeSession(db: UserDb, session: TrainingSession): Promise<void> {
+  const after = shortened(session);
+  await settleStored(db, after.id);
   const stored = await db.trainingSessions.get(after.id);
   const entry = await db.exerciseEntries.get(sessionEntryId(after.id));
-  const written = entryFor({
-    before: stored ? effectiveSession(stored, entry) : null,
-    after,
-    entry,
-    weightKg: after.state === 'done' && !after.deleted ? (await readTrainingWeight(db, after.date)).kg : 0,
-    now: Date.now(),
-  });
-  const next = { ...after, logged: written.logged };
-  if (!stored || !same(stored, next)) await upsertRecord(db, 'trainingSessions', after.id, () => next);
-  if (written.entry.do === 'delete') await deleteRecord(db, 'exerciseEntries', entry!.id);
-  if (written.entry.do === 'write') {
-    const { data } = written.entry;
-    await upsertRecord(db, 'exerciseEntries', data.id, () => data);
-  }
+  const weightKg =
+    after.state === 'done' && !after.deleted ? (await readTrainingWeight(db, after.date)).kg : 0;
+  const next = entryFor(after, entry ? [entry] : [], { weightKg, now: Date.now() + db.clockOffset });
+  if (!stored || !same(stored, after)) await upsertRecord(db, 'trainingSessions', after.id, () => after);
+  if (next && next !== entry) await upsertRecord(db, 'exerciseEntries', next.id, () => next);
 }
 
 const contentOf = (r: RowContent): RowContent => ({
@@ -522,15 +518,6 @@ export const removeAddedExercise = (db: UserDb, ref: SessionRef, exerciseId: str
 
 // ---------------------------------------------------------------- the clock
 
-/** Long before the 200 events a log may have: the rest of the way needs room for a few more. */
-const FULL_LOG = 180;
-/** A log that got too long goes on as a duration. */
-const roomy = (
-  c: Pick<TrainingSession, 'log' | 'baseMs'>,
-  at: number,
-): Pick<TrainingSession, 'log' | 'baseMs'> =>
-  (c.log?.length ?? 0) < FULL_LOG ? c : { log: null, baseMs: runTime(c, at) };
-
 const push = (s: TrainingSession, kind: ClockEvent['kind'], at: number): TrainingSession => ({
   ...s,
   log: [...(s.log ?? []), { t: Math.max(at, s.log?.at(-1)?.t ?? 0), kind }],
@@ -551,7 +538,7 @@ export const tapClock = (db: UserDb, ref: SessionRef, at = Date.now()): Promise<
     const { session } = found;
     if (timerState(session.log) === 'running') return writeSession(db, push(session, 'pause', at));
     await pauseOthers(db, session.id, at);
-    const next = { ...session, ...roomy(session, at) };
+    const next = { ...session };
     // An end in an open session (two devices) is only a pause.
     if (next.log?.at(-1)?.kind === 'end')
       next.log = [...next.log.slice(0, -1), { ...next.log.at(-1)!, kind: 'pause' }];
@@ -625,7 +612,8 @@ export interface FinishOptions {
 
 async function closed(db: UserDb, ref: SessionRef, opts: FinishOptions) {
   const found = await find(db, ref);
-  if (found?.session.state !== 'open') return undefined;
+  // Nothing begun (a second click after the first one finished it): nothing to finish.
+  if (!found?.stored || found.session.state !== 'open') return undefined;
   const { session, unit } = found;
   const done = closeSession({
     session,
@@ -672,10 +660,8 @@ export const reopenSession = (
     const unit = (await unitOf(db, session.planId, session.unitId)) ?? null;
     const open = reopened({ session, rows: await rowsOf(db, sessionId), unit, at, today });
     const next = { ...session, ...open.session };
-    const running = timerState(next.log) === 'running';
-    Object.assign(next, roomy(next, at));
-    if (running) await pauseOthers(db, sessionId, at);
-    await writeSession(db, running && !next.log ? push(next, 'start', at) : next);
+    if (timerState(next.log) === 'running') await pauseOthers(db, sessionId, at);
+    await writeSession(db, next);
     for (const row of open.rows) await writeRow(db, sessionId, row.exerciseId, row);
   });
 
@@ -714,6 +700,9 @@ const saysRow = (r: RowContent | null) =>
 /** The clock another device had (`lost`) as it fits the session now. */
 function timeBack(session: TrainingSession, before: ReturnType<typeof timeOf>) {
   const time = { log: before.log ?? null, baseMs: before.baseMs ?? null, minutes: before.minutes ?? null };
+  // A duration changed in the diary has no clock: that of the finished session stays.
+  if (session.state === 'done' && !time.log && time.baseMs === null)
+    return { log: session.log ?? null, baseMs: session.baseMs ?? null, minutes: time.minutes };
   const end = time.log?.at(-1);
   if (session.state === 'open')
     return end?.kind === 'end' || time.minutes !== null
@@ -1206,7 +1195,7 @@ export const TRAINING_TRASH = [
 
 /**
  * Deletes one record of the section for good, inside the transaction of `purgeRecords`. Of a session its rows and changes
- * become tombstones with it. False, and nothing is written, for what is not in the trash and for a plan that still holds
+ * are unreachable from then on. False, and nothing is written, for what is not in the trash and for a plan that still holds
  * something done.
  */
 export async function purgeTraining(
@@ -1233,9 +1222,6 @@ export async function purgeTraining(
   return true;
 }
 
-async function purgeSession(db: UserDb, id: string): Promise<void> {
-  await patchRecord(db, 'trainingSessions', id, { deleted: true, ...purgedFields(db, 'trainingSessions') });
-  for (const row of await rowsOf(db, id)) await deleteRecord(db, 'trainingRows', row.id);
-  for (const c of await db.trainingChanges.where('sessionId').equals(id).toArray())
-    if (!c.deleted) await removeChange(db, c.id);
-}
+/** Its rows and changes stay as they are: another device may bring the session back, or have finished it meanwhile. */
+const purgeSession = (db: UserDb, id: string) =>
+  patchRecord(db, 'trainingSessions', id, { deleted: true, ...purgedFields(db, 'trainingSessions') });

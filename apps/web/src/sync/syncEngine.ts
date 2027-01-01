@@ -26,11 +26,13 @@ import {
   CLOCK_AHEAD,
   incomingWins,
   isMergedTable,
+  meetEntry,
   MAX_PUSH_RECORDS,
   stableStringify,
   SYNC_SCHEMAS,
   SYNC_TABLES,
   type AnySyncRecord,
+  type ExerciseEntry,
   type PullResult,
   type PushResult,
   type Settings,
@@ -41,7 +43,8 @@ import { liveQuery, type Subscription } from 'dexie';
 import type { UserDb } from '../db/dexie';
 import { takeSettings } from '../db/settings';
 import { takeWeight } from '../db/weights';
-import { queueRecord, takeMerged, takenTables } from '../db/write';
+import { noteMet, queueRecord, settleMet, takeMerged, takenTables, type MetEntries } from '../db/write';
+import { addMissingEntries } from '../db/trainingEntry';
 import { adoptGroupPhotos, adoptTrainingPhotos, restoreEmptiedGroupPhotos } from '../db/groupPhotos';
 import { PhotoHttpError, pruneLocalPhotos, uploadPendingPhotos } from '../db/photos';
 import { markOldEntries, pruneShoppingDrafts } from '../db/shopping';
@@ -501,6 +504,7 @@ export class SyncEngine {
   async pull(): Promise<number> {
     let applied = 0;
     let unknown = 0;
+    const met: MetEntries = new Map();
     const pageSize = this.opts.pullPageSize ?? 1000;
     // The flag is cleared only after the last page: a pull cut off halfway starts at 0 again.
     const full = this.fullPull;
@@ -524,10 +528,12 @@ export class SyncEngine {
         return ok;
       });
       const tables = [...new Set(changes.map((c) => c.table))];
+      if (met.size > 0) tables.push('trainingSessions');
       await this.db.transaction('rw', [this.db.kv, ...takenTables(this.db, tables)], async () => {
         for (const { table, data } of changes) {
           const t = this.db.syncTable(table);
           const local = await t.get(data.id);
+          noteMet(met, table, local, data);
           const key = `${table}:${data.id}`;
           if (isMergedTable(table) && local) {
             const taken = await takeMerged(this.db, table, local, data);
@@ -555,7 +561,9 @@ export class SyncEngine {
                   )
                 : table === 'settings'
                   ? takeSettings(local as Settings | undefined, data as Settings)
-                  : data;
+                  : table === 'exerciseEntries' && local
+                    ? meetEntry(local as ExerciseEntry, data as ExerciseEntry)
+                    : data;
             await t.put(taken);
             if (taken.updatedAt !== data.updatedAt) {
               // It took over what only this device knew: that goes up, in this run.
@@ -567,10 +575,13 @@ export class SyncEngine {
             applied++;
           }
         }
+        // Training sessions and their diary entries belong together; only now both are here.
+        if (!page.hasMore && (await settleMet(this.db, met))) this.again = true;
         await this.db.kv.put({ key: CURSOR_KEY, value: page.cursor });
       });
       if (!page.hasMore) break;
     }
+    if (met.size > 0 && (await addMissingEntries(this.db)) > 0) this.again = true;
     if (full) this.fullPull = false;
     if (unknown > 0) {
       // Kept across starts; after an app update `load()` turns it into a full pull.

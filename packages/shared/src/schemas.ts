@@ -404,6 +404,22 @@ export const exerciseEntrySchema = z.object({
    */
   steps: z.number().int().min(0).max(200_000).nullable().default(null),
   distanceM: z.number().min(0).max(300_000).nullable().default(null),
+  /**
+   * Only on the entry of a training session (`te:…`): what the session said when the entry was written, so a change or a
+   * deletion made in the diary can be told from it (`trainingEntry.ts`, which alone writes it). `details`, `at`: the rest of
+   * what a person can change there and when that was. `version`: the `updatedAt` this was written with; a later one is a write
+   * of an older app version, which carries the field along unchanged.
+   */
+  fromPlan: z
+    .object({
+      minutes: z.number().int().min(0).max(1440),
+      date: isoDateSchema,
+      deleted: z.boolean(),
+      details: z.string().max(16),
+      at: z.number().int().nonnegative(),
+      version: z.number().int().nonnegative(),
+    })
+    .nullish(),
   /** Removed from the trash for good on some device (epoch ms); the tombstone stays for the sync. Null = shown in the trash. */
   purgedAt: z.number().int().nonnegative().nullable().default(null),
 });
@@ -659,8 +675,9 @@ export const MAX_CYCLE = 21;
 export const MAX_WARMUP_SETS = 5;
 export const MAX_SETS = 12;
 export const MAX_CLOCK_EVENTS = 200;
-/** Most devices a record remembers (`trainingMerge.ts`). */
+/** Most devices a record remembers, and most changes an older app version made in the diary (`trainingMerge.ts`). */
 export const MAX_SEEN_DEVICES = 20;
+export const MAX_SEEN_EDITS = 10;
 
 const reps = z.number().int().min(0).max(999);
 const exerciseName = z.string().trim().min(1).max(80);
@@ -709,16 +726,17 @@ export type TrainingPlan = z.infer<typeof trainingPlanSchema>;
 /**
  * What a session and a row know of the devices that wrote them, set by `stampTraining` only (`trainingMerge.ts`):
  * `seen` the last write of every device this version builds on, `marks` which write each part of the record comes
- * from (`<device>:<time in base 36>`; `*` stands for every part without a mark of its own).
+ * from (`<device>:<time in base 36>`; `*` stands for every part without a mark of its own). A change an older app version
+ * made in the diary has an id of its own, `_` and 7 characters (`trainingEntry.ts`).
  */
 const tracked = {
   seen: z
-    .record(z.string().regex(/^[a-z0-9]{8}$/), z.number().int().nonnegative())
-    .refine((m) => Object.keys(m).length <= MAX_SEEN_DEVICES, 'too many devices')
+    .record(z.string().regex(/^[a-z0-9_][a-z0-9]{7}$/), z.number().int().nonnegative())
+    .refine((m) => Object.keys(m).length <= MAX_SEEN_DEVICES + MAX_SEEN_EDITS, 'too many devices')
     .nullable()
     .default(null),
   marks: z
-    .record(z.string().min(1).max(16), z.string().regex(/^[a-z0-9]{8}:[0-9a-z]{1,11}$/))
+    .record(z.string().min(1).max(16), z.string().regex(/^[a-z0-9_][a-z0-9]{7}:[0-9a-z]{1,11}$/))
     .refine((m) => Object.keys(m).length <= 100, 'too many marks')
     .nullable()
     .default(null),
@@ -747,7 +765,7 @@ export const trainingSessionSchema = z.object({
   log: z.array(clockEventSchema).max(MAX_CLOCK_EVENTS).nullable().default(null),
   /** Duration that is not in `log`, may be negative (a duration typed below it). */
   baseMs: z.number().int().min(-86_400_000).max(86_400_000).nullable().default(null),
-  /** Duration of a finished session. Counts only while it has no living diary entry (`effectiveSession`). */
+  /** Duration of a finished session; one changed in the diary is taken in (`effectiveSession`). */
   minutes: z.number().int().min(0).max(1440).nullable().default(null),
   /** Belongs into the diary. False: deleted there. Null: never was (taken over from elsewhere). */
   logged: z.boolean().nullable().default(null),

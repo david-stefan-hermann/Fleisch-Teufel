@@ -14,6 +14,8 @@
  */
 import {
   MAX_SEEN_DEVICES,
+  MAX_SEEN_EDITS,
+  SYNC_SCHEMAS,
   type RowContent,
   type SessionRow,
   type SetCell,
@@ -23,6 +25,7 @@ import {
   type TrainingSession,
 } from './schemas.js';
 import { incomingWins, nextVersion, stableStringify } from './sync.js';
+import { finishClock, reopenClock, shortened } from './trainingClock.js';
 import { madeValue, rowPlace, setLabel, shownSets } from './trainingPlan.js';
 
 /** The tables whose records carry `seen` and `marks`. */
@@ -74,25 +77,52 @@ function partsOf(table: MergedTable, record: Any): Map<string, unknown> {
 // ---------------------------------------------------------------- stamps
 
 /** A write: device and time. */
-interface Mark {
+export interface Mark {
   device: string;
   at: number;
 }
-const markText = (m: Mark) => `${m.device}:${m.at.toString(36)}`;
-function markOf(record: Tracked, part: string): Mark | null {
+export const markText = (m: Mark) => `${m.device}:${m.at.toString(36)}`;
+export function markOf(record: Tracked, part: string): Mark | null {
   const text = record.marks?.[part] ?? record.marks?.['*'];
   if (!text) return null;
   const [device, at] = text.split(':') as [string, string];
   return { device, at: parseInt(at, 36) };
 }
 
-/** Kept to the devices that wrote last. Forgetting one can only report a value too many, never lose one. */
-const limited = (seen: Record<string, number>): Record<string, number> =>
-  Object.fromEntries(
-    Object.entries(seen)
-      .sort(([a, x], [b, y]) => y - x || (a < b ? -1 : 1))
-      .slice(0, MAX_SEEN_DEVICES),
-  );
+/** The id of a change an older app version made in the diary (`trainingEntry.ts`): a device of its own. */
+export const isEdit = (device: string): boolean => device.startsWith('_');
+
+/**
+ * Kept to the devices that wrote last, and apart from them to the last such changes: many of these never push a device out.
+ * Forgetting one can only report a value too many, never lose one. Every `seen` that is written passes here.
+ */
+export function limitedSeen(seen: Record<string, number>): Record<string, number> {
+  const all = Object.entries(seen).sort(([a, x], [b, y]) => y - x || (a < b ? -1 : 1));
+  return Object.fromEntries([
+    ...all.filter(([device]) => !isEdit(device)).slice(0, MAX_SEEN_DEVICES),
+    ...all.filter(([device]) => isEdit(device)).slice(0, MAX_SEEN_EDITS),
+  ]);
+}
+
+/** Why a record does not pass its schema; null: it does. */
+export function misfit(table: SyncTable, record: unknown): string | null {
+  const parsed = SYNC_SCHEMAS[table].safeParse(record);
+  return parsed.success
+    ? null
+    : parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ');
+}
+
+/** The changes that can be stored: one that is too long without what stood there instead. */
+export function fittingLost(lost: readonly TrainingChange[]): { lost: TrainingChange[]; refused: string[] } {
+  const refused: string[] = [];
+  const fits = (c: TrainingChange) => !misfit('trainingChanges', c);
+  const kept = lost.flatMap((c) => {
+    const fitting = [c, { ...c, after: null }].find(fits);
+    if (!fitting) refused.push(`trainingChanges ${c.id}: ${misfit('trainingChanges', c)}`);
+    return fitting ? [fitting] : [];
+  });
+  return { lost: kept, refused };
+}
 
 /**
  * The record as it is stored by a write of `device`: `next` with its new `updatedAt` over the stored `prev`. Whatever
@@ -108,7 +138,7 @@ export function stampTraining<T extends Any>(
   // Not before the last write of this device, also when its version was set back to the time of the server.
   const at = nextVersion(prev?.seen?.[device], next.updatedAt);
   const mark = markText({ device, at });
-  const seen = limited({ ...prev?.seen, [device]: at });
+  const seen = limitedSeen({ ...prev?.seen, [device]: at });
   if (!prev?.marks) return { ...next, seen, marks: { '*': mark } };
   const marks = { ...prev.marks };
   const before = partsOf(table, prev);
@@ -118,7 +148,7 @@ export function stampTraining<T extends Any>(
   return { ...next, seen, marks };
 }
 
-const hasSeen = (record: Tracked, mark: Mark | null) =>
+export const hasSeen = (record: Tracked, mark: Mark | null) =>
   !mark || (record.seen?.[mark.device] ?? -1) >= mark.at;
 const follows = (a: Tracked, b: Tracked) =>
   Object.entries(b.seen ?? {}).every(([device, at]) => (a.seen?.[device] ?? -1) >= at);
@@ -130,6 +160,8 @@ export interface MergedTraining<T extends Any> {
   record: T;
   /** Values that are in `record` no more: stored under their id unless it is there already, a deleted one too. */
   lost: TrainingChange[];
+  /** What was derived but would not pass its schema, for the log. */
+  refused?: string[];
 }
 
 /** `a` or `b` by what each has seen; `both`: neither knew of the other. */
@@ -160,7 +192,7 @@ const sameValue = (a: SetCell | null | undefined, b: SetCell | null | undefined)
   a?.l === b?.l && a?.r === b?.r && a?.done === b?.done;
 
 /** A value that lost, as a change. Its id comes from the write it was made in: the same wherever it is found. */
-function lostChange(
+export function lostChange(
   p: Pick<TrainingChange, 'sessionId' | 'kind' | 'place' | 'label'> & {
     record: Tracked;
     short: string;
@@ -314,6 +346,9 @@ function mergeSessions(
   const m = merger(a, b);
   const lost: TrainingChange[] = [];
   const other = (side: TrainingSession) => (side === a ? b : a);
+  /** What finishing entered, before the nothing of a session begun elsewhere. */
+  const said = (field: 'unitName' | 'logged') => (later: TrainingSession) =>
+    a[field] === null ? b : b[field] === null ? a : later;
   const keep = (part: 'time' | 'date', label: string, won: TrainingSession, differs: boolean) => {
     if (compareParts(a, b, part) !== 'both' || !differs) return;
     lost.push(
@@ -332,8 +367,24 @@ function mergeSessions(
     );
   };
 
-  // Begun on both: it is there, also when one of them took it back.
-  const life = m.side('life', (later) => (a.deleted === b.deleted ? later : a.deleted ? b : a));
+  // Begun on both, or restored on one: it is there, also when the other one deleted it. The same write with two contents: one
+  // of them met a finishing it had not known of (below), and that still counts.
+  const goneness = (s: TrainingSession) => (!s.deleted ? 0 : s.purgedAt ? 2 : 1);
+  const lessGone = (later: TrainingSession) =>
+    goneness(a) === goneness(b) ? later : goneness(a) < goneness(b) ? a : b;
+  const sameLife = compareParts(a, b, 'life') === 'same';
+  let life = sameLife
+    ? m.take('life', lessGone(m.later('life')))
+    : m.side('life', (later) => (a.deleted === b.deleted ? later : a.deleted ? b : a));
+  let { purgedAt } = life;
+  // For good it goes only by a device that knew everything of it, else into the trash. And only what was open was deleted
+  // while the other one had finished it: nobody deleted a finished session.
+  const unknown = other(life);
+  if (life.deleted && !follows(life, unknown)) {
+    purgedAt = null;
+    const isFinished = unknown.state === 'done' && !hasSeen(life, markOf(unknown, 'state'));
+    if (isFinished && life.state === 'open' && !unknown.deleted) life = m.take('life', unknown);
+  }
   const { state } = m.side('state', (later) => (a.state === b.state ? later : a.state === 'done' ? a : b));
   // The clock that fits the state.
   const time = m.side('time', (later) => (a.state === b.state ? later : a.state === state ? a : b));
@@ -345,18 +396,25 @@ function mergeSessions(
     time,
     !began || !!clock.baseMs || (clock.minutes !== null && clock.minutes !== time.minutes),
   );
+  // Finished without a clock while it ran elsewhere: it ends there, too. Going on elsewhere, the duration is part of the clock.
+  let fitting: Pick<TrainingSession, 'log' | 'baseMs' | 'minutes'> = time;
+  if (state === 'done' && time.state === 'open' && time.minutes === null) {
+    const finished = markOf(a.state === 'done' ? a : b, 'state')?.at ?? 0;
+    fitting = { ...fitting, ...finishClock(time, finished, false) };
+  } else if (state === 'open' && time.minutes !== null)
+    fitting = { ...reopenClock(time, 0, false), minutes: null };
   const date = m.side('date');
   keep('date', 'Datum', date, a.date !== b.date);
 
   return {
     record: {
       ...a,
-      ...pickFields(life, SESSION_PARTS.life),
-      ...pickFields(m.side('place'), SESSION_PARTS.place),
-      ...pickFields(time, SESSION_PARTS.time),
+      ...{ deleted: life.deleted, purgedAt },
+      ...pickFields(m.side('place', said('unitName')), SESSION_PARTS.place),
+      ...pickFields(shortened(fitting), SESSION_PARTS.time),
       ...pickFields(date, SESSION_PARTS.date),
       state,
-      logged: m.side('logged').logged,
+      logged: m.side('logged', said('logged')).logged,
       marks: m.marks,
     },
     lost,
@@ -378,7 +436,11 @@ export function mergeTraining<T extends Any>(table: MergedTable, winner: T, lose
       : mergeSessions(winner as TrainingSession, loser as TrainingSession);
   const seen = { ...winner.seen };
   for (const [device, at] of Object.entries(loser.seen)) seen[device] = Math.max(seen[device] ?? 0, at);
-  return { record: { ...record, updatedAt, seen: limited(seen) } as unknown as T, lost };
+  const merged = { ...record, updatedAt, seen: limitedSeen(seen) } as unknown as T;
+  // Both versions are valid, so the merged one is, too; should that ever fail, the winner stays as it is.
+  const error = misfit(table, merged);
+  if (error) return { record: winner, lost: [], refused: [`${table} ${winner.id}: ${error}`] };
+  return { record: merged, ...fittingLost(lost) };
 }
 
 /** `mergeTraining` of the stored version and the one that arrives, in the place of `incomingWins`. */

@@ -193,12 +193,28 @@ it('adds the four tables of the training plan to a database of 0036; the image b
   await db.execute(
     sql`insert into weight_entries (user_id, id, updated_at, date, kg) values (${user!.id}, 'w:2026-12-01', 1, '2026-12-01', 80)`,
   );
+  await db.execute(
+    sql`insert into exercise_entries (user_id, id, updated_at, date, logged_at, type_key, name, minutes, intensity, met, weight_kg, kcal)
+      values (${user!.id}, 'e1', 1, '2026-12-01', 1, 'strength', 'Krafttraining', 50, 'moderate', 5, 80, 300)`,
+  );
   const before = await snapshot();
   await migrate(db, { migrationsFolder: migrationsUpTo(38, '0037_training-plan') });
   const after = await snapshot();
   const added = Object.keys(after).filter((t) => !(t in before));
   expect(added).toEqual(['training_changes', 'training_plans', 'training_rows', 'training_sessions']);
-  for (const table of Object.keys(before)) expect(after[table], table).toEqual(before[table]);
+  // And what the diary entry of a session notes of it, empty in every entry there is.
+  const fromPlan = { column_name: 'from_plan', data_type: 'jsonb', is_nullable: 'YES', column_default: null };
+  for (const table of Object.keys(before)) {
+    const { columns, rows } = before[table] as { columns: { column_name: string }[]; rows: unknown[] };
+    const more = table === 'exercise_entries' ? [fromPlan] : [];
+    const byName = (list: { column_name: string }[]) =>
+      [...list].sort((x, y) => (x.column_name < y.column_name ? -1 : 1));
+    const now = after[table] as { columns: { column_name: string }[]; rows: unknown[] };
+    if (table === 'exercise_entries') expect(rows).toHaveLength(1);
+    expect(byName(now.columns), table).toEqual(byName([...columns, ...more]));
+    const empty = more.length ? { from_plan: null } : {};
+    expect(now.rows, table).toEqual(rows.map((r) => ({ ...(r as object), ...empty })));
+  }
 
   await migrate(db, { migrationsFolder: before37 });
   expect(await snapshot()).toEqual(after);

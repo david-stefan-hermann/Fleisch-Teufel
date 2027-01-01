@@ -10,6 +10,7 @@
  *   change_seq     server-assigned value from the global `sync_seq` sequence: the pull cursor.
  */
 import type {
+  ExerciseEntry,
   AiAnalysisResult,
   AssistantOp,
   AssistantQuestion,
@@ -246,6 +247,7 @@ export const exerciseEntries = pgTable(
     photoIds: jsonb().$type<string[]>(),
     steps: integer(),
     distanceM: doublePrecision(),
+    fromPlan: jsonb().$type<ExerciseEntry['fromPlan']>(),
     purgedAt: bigint({ mode: 'number' }),
   },
   (t) => [...syncExtras(t), index().on(t.userId, t.date)],

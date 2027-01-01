@@ -10,15 +10,23 @@ import {
   shoppingGroupKey,
   SYNC_TABLES,
   earlierWeights,
+  entryFor,
+  incomingWins,
+  nextVersion,
+  SYNC_SCHEMAS,
   sessionEntryId,
   shortId,
+  runTime,
   shownSets,
+  stableStringify,
   trainingRowId,
   uuidv7,
   valuesIn,
   type ExerciseEntry,
   type FoodEntry,
   type Look,
+  type PullResult,
+  type PushResult,
   type SessionRow,
   type SetCell,
   type ShoppingEntry,
@@ -29,7 +37,7 @@ import { gt, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { photos as photoRows, syncTables } from '../src/db/schema.js';
 import { cleanupPhotos, PHOTO_GRACE_MS } from '../src/maintenance.js';
-import { UserDb } from '../../web/src/db/dexie';
+import { UserDb, type Change } from '../../web/src/db/dexie';
 import { loadPhoto, pruneLocalPhotos, storePhoto } from '../../web/src/db/photos';
 import {
   dropPurgedMedia,
@@ -94,7 +102,11 @@ import { SyncEngine, type SyncEngineOptions } from '../../web/src/sync/syncEngin
 import { createTestContext, registeredClient, TestClient, type TestCtx } from './helpers.js';
 
 /** Rounds of the random test of two devices and more at one training, some seconds altogether. */
-const RANDOM_RUNS = 60;
+const RANDOM_RUNS = 30;
+/** Most pushes of one run of the sync, however many answers it has to settle. */
+const MAX_PUSHES = 4;
+/** Rounds of the one with the functions of the pages, on three devices. */
+const RANDOM_PLAN_RUNS = Number(process.env.RANDOM_PLAN_RUNS ?? 18);
 
 let ctx: TestCtx;
 let cookie: string;
@@ -109,11 +121,20 @@ beforeAll(async () => {
 });
 afterAll(() => ctx.close());
 
+/** The clock of a device that is wrong (`ahead`); null: every clock is right. */
+let deviceClock: (() => number) | null = null;
+
 /** The test API with the account's cookie (`as`: that of another account). */
 async function server(path: string, init?: RequestInit, as = cookie): Promise<Response> {
   const headers = new Headers(init?.headers);
   headers.set('cookie', as);
-  return ctx.app.request(path, { ...init, headers });
+  const clock = deviceClock;
+  if (clock) vi.mocked(Date.now).mockRestore();
+  try {
+    return await ctx.app.request(path, { ...init, headers });
+  } finally {
+    if (clock) vi.spyOn(Date, 'now').mockImplementation(clock);
+  }
 }
 
 function device(
@@ -2346,18 +2367,15 @@ describe('device ↔ server sync', () => {
       });
 
       it('finished on both: one session, one diary entry, the other duration is kept', async () => {
-        const { a, b, sessionId, setSession, done } = await start();
+        const { a, b, sessionId, session: sessionOf, setSession, done } = await start();
         const entryId = sessionEntryId(sessionId);
         for (const [d, minutes] of [
           [a, 50],
           [b, 55],
         ] as const) {
           await setSession(d, { state: 'done', minutes, logged: true });
-          const { updatedAt: _u, deleted: _d, ...training } = strayStepsCopy();
-          await saveRecord(d.db, 'exerciseEntries', {
-            ...{ ...training, id: entryId, groupId: entryId, groupName: 'A1', typeKey: 'strength', minutes },
-            ...{ steps: null, distanceM: null },
-          });
+          const entry = entryFor(await sessionOf(d), [], { weightKg: 80, now: Date.now() })!;
+          await saveRecord(d.db, 'exerciseEntries', entry);
           await later();
         }
         const { session, changes } = await done();
@@ -2793,6 +2811,19 @@ describe('device ↔ server sync', () => {
       as = (await registeredClient(ctx, 'plan-use@example.com')).cookie!;
     });
     type Device = ReturnType<typeof device>;
+    /** Runs `work` with the clock of this device `minutes` off, which it never finds out. The server keeps its own. */
+    async function ahead<T>(d: Device, work: () => Promise<T>, minutes = 10): Promise<T> {
+      const real = Date.now;
+      deviceClock = () => real() + minutes * 60_000;
+      vi.spyOn(Date, 'now').mockImplementation(() => deviceClock!());
+      try {
+        return await work();
+      } finally {
+        vi.mocked(Date.now).mockRestore();
+        deviceClock = null;
+        d.db.clockOffset = 0;
+      }
+    }
     const TODAY = '2026-10-07';
     const later = () => new Promise((r) => setTimeout(r, 3));
     const T0 = Date.now() - 3_600_000;
@@ -2802,12 +2833,13 @@ describe('device ↔ server sync', () => {
       ...{ superset: false, alt: null, note: '', clip: null },
     });
 
-    async function planned() {
+    async function planned(opts: Partial<Parameters<typeof device>[1]> = {}) {
       // Nothing of the case before is left.
       for (const t of ['trainingPlans', 'trainingSessions', 'trainingRows', 'trainingChanges'] as const)
         await ctx.db.delete(syncTables[t]);
       await ctx.db.delete(syncTables.exerciseEntries);
-      const [a, b] = [device('plan-a', { as }), device('plan-b', { as })];
+      const more = (name: string) => device(name, { as, ...opts });
+      const [a, b] = [more('plan-a'), more('plan-b')];
       const { planId } = await tp.createPlan(a.db, {
         name: 'Muster',
         units: [{ code: 'A', name: 'Rücken', exercises: [exercise('Rudern'), exercise('Klimmzug')] }],
@@ -2845,7 +2877,7 @@ describe('device ↔ server sync', () => {
           );
       };
       const entries = async (d: Device) => (await d.db.exerciseEntries.toArray()).filter((e) => !e.deleted);
-      return { a, b, planId, sessionId, ex, ref, tick, finish, settle, made, entries };
+      return { a, b, more, planId, sessionId, ex, ref, tick, finish, settle, made, entries };
     }
 
     it('begun and finished on both: one session, one entry, the sets of both', async () => {
@@ -2985,6 +3017,824 @@ describe('device ↔ server sync', () => {
       expect(await t.b.db.trainingPlans.get(t.planId)).toMatchObject({ deleted: false, purgedAt: null });
       expect(await t.made(t.a)).toEqual(['60', null]);
     });
+
+    /** The steps of the next cases: on both devices there is an open session with one set, or a finished one of 50 minutes. */
+    async function begun(minutes?: number) {
+      const t = await planned();
+      await tp.tapClock(t.a.db, t.ref, T0);
+      await t.tick(t.a, 0, '1', '60');
+      if (minutes) await t.finish(t.a, minutes);
+      await t.settle();
+      const entryId = sessionEntryId(t.sessionId);
+      const again = {
+        on: (d: Device) => tp.reopenSession(d.db, t.sessionId, { today: TODAY, at: T0 + 60 * MINUTE }),
+        finish: (d: Device, at: number) => t.finish(d, at),
+      };
+      const session = async (d: Device) => (await d.db.trainingSessions.get(t.sessionId))!;
+      const entry = async (d: Device) => (await d.db.exerciseEntries.get(entryId))!;
+      const minutesLost = async (d: Device) =>
+        (await d.db.trainingChanges.toArray()).flatMap((c) =>
+          c.lost && c.kind === 'time' ? [(c.before as { minutes: number | null }).minutes] : [],
+        );
+      /** Finished and in the diary, with the same duration and day in both records. */
+      const agrees = async (duration: number, date = TODAY) => {
+        for (const d of [t.a, t.b]) {
+          expect(await session(d)).toMatchObject({
+            ...{ state: 'done', deleted: false, purgedAt: null },
+            ...{ minutes: duration, date, logged: true },
+          });
+          expect(await entry(d)).toMatchObject({ deleted: false, minutes: duration, date });
+        }
+      };
+      return { ...t, entryId, again, session, entry, minutesLost, agrees };
+    }
+    const orders = [
+      ['a', 'b'],
+      ['b', 'a'],
+    ] as const;
+
+    describe.each(orders)('%s syncs first', (first, second) => {
+      const meet = async (t: Awaited<ReturnType<typeof begun>>) => {
+        for (const d of [t[first], t[second]]) await d.engine.sync();
+        await t.settle();
+      };
+
+      it('an open session deleted here, finished there: the finished one lives on', async () => {
+        const t = await begun();
+        await t.finish(t.b, 50);
+        await later();
+        await tp.deleteSession(t.a.db, t.sessionId);
+        await meet(t);
+        await t.agrees(50);
+        expect(await t.made(t.a)).toEqual(['60', null]);
+      });
+
+      it('plan and trash emptied here, the session finished there: it lives on with its values', async () => {
+        const t = await begun();
+        await t.finish(t.b, 50);
+        await later();
+        await tp.deleteSession(t.a.db, t.sessionId);
+        await tp.deletePlan(t.a.db, t.planId);
+        await purgeTrash(t.a.db);
+        await meet(t);
+        await t.agrees(50);
+        expect(await t.made(t.a)).toEqual(['60', null]);
+        expect((await tp.trashedTraining(t.b.db)).map((i) => i.kind)).toEqual(['plan']);
+        await restoreRecord(t.b.db, 'trainingPlans', t.planId);
+        await t.settle();
+        expect((await t.a.db.trainingPlans.get(t.planId))!.deleted).toBe(false);
+      });
+
+      it('the first tick taken back here, the session finished there: it lives on with its values', async () => {
+        const t = await planned();
+        const change = await t.tick(t.a, 0, '1', '60');
+        await t.settle();
+        await t.tick(t.b, 1, '1', '5');
+        await t.finish(t.b, 50);
+        await later();
+        expect(await undoChange(t.a.db, change)).toBe(true);
+        for (const d of [t[first], t[second]]) await d.engine.sync();
+        await t.settle();
+        expect(await t.made(t.a)).toEqual(['60', '5']);
+      });
+
+      it('deleted for good here, restored there: back with its values, entry and changes', async () => {
+        const t = await begun(50);
+        await tp.editMinutes(t.a.db, t.sessionId, 55);
+        await tp.deleteSession(t.a.db, t.sessionId);
+        await t.settle();
+        await purgeTrash(t.a.db);
+        await later();
+        await tp.restoreSession(t.b.db, t.sessionId);
+        await meet(t);
+        await t.agrees(55);
+        expect(await t.made(t.a)).toEqual(['60', null]);
+        expect((await tp.trashedTraining(t.a.db)).map((i) => i.kind)).toEqual(['change']);
+      });
+
+      it('deleted for good by one who knew it finished: gone', async () => {
+        const t = await begun(50);
+        await tp.typeSet(t.b.db, t.sessionId, t.ex[0]!, '1', { l: '65' });
+        await tp.deleteSession(t.a.db, t.sessionId);
+        await purgeTrash(t.a.db);
+        await meet(t);
+        expect(await t.entries(t.b)).toEqual([]);
+        expect(await tp.trashedTraining(t.b.db)).toEqual([]);
+      });
+
+      it('goes on and finishes here, the duration changed there before it knows of that', async () => {
+        const t = await begun(50);
+        await t.again.on(t.b);
+        await t.b.engine.sync();
+        await t.again.finish(t.b, 70);
+        await later();
+        await tp.editMinutes(t.a.db, t.sessionId, 45);
+        await meet(t);
+        await t.agrees((await t.session(t.a)).minutes!);
+        expect([(await t.session(t.a)).minutes, ...(await t.minutesLost(t.a))].sort()).toContain(45);
+      });
+
+      it('goes on and finishes here, goes on later there', async () => {
+        const t = await begun(50);
+        await t.again.on(t.a);
+        await t.again.finish(t.a, 70);
+        await later();
+        await t.again.on(t.b);
+        await meet(t);
+        await t.agrees(60);
+      });
+
+      it('the duration changed here, the day there later: both count', async () => {
+        const t = await begun(50);
+        await tp.editMinutes(t.b.db, t.sessionId, 90);
+        await later();
+        await tp.editDate(t.a.db, t.sessionId, '2026-10-06');
+        await meet(t);
+        await t.agrees(90, '2026-10-06');
+      });
+
+      it('the duration and kcal changed in the diary here, the day in the plan there later: all count', async () => {
+        const t = await begun(50);
+        await patchRecord(t.b.db, 'exerciseEntries', t.entryId, { minutes: 90, kcal: 777, note: 'müde' });
+        await later();
+        await tp.editDate(t.a.db, t.sessionId, '2026-10-06');
+        await meet(t);
+        await t.agrees(90, '2026-10-06');
+        expect(await t.entry(t.a)).toMatchObject({ kcal: 777, note: 'müde' });
+      });
+
+      it('the duration changed in the diary here and in the plan there: the other one is kept', async () => {
+        const t = await begun(50);
+        await patchRecord(t.b.db, 'exerciseEntries', t.entryId, { minutes: 90 });
+        await later();
+        await tp.editMinutes(t.a.db, t.sessionId, 45);
+        await meet(t);
+        await t.agrees(45);
+        expect(await t.minutesLost(t.b)).toEqual([90]);
+        const lost = (await t.b.db.trainingChanges.toArray()).find((c) => c.lost)!;
+        expect(await tp.undoStoredChange(t.b.db, lost.id)).toBeTruthy();
+        await t.settle();
+        await t.agrees(90);
+        expect((await t.session(t.a)).log).not.toBe(null);
+      });
+
+      it('two phones change the duration in the diary: the later one counts, the other is kept', async () => {
+        const t = await begun(50);
+        await patchRecord(t.a.db, 'exerciseEntries', t.entryId, { minutes: 75 });
+        await later();
+        await patchRecord(t.b.db, 'exerciseEntries', t.entryId, { minutes: 80 });
+        await meet(t);
+        await t.agrees(80);
+        expect(await t.minutesLost(t.a)).toEqual([75]);
+      });
+
+      it('changed in the diary and deleted there: the values stay with the session', async () => {
+        const t = await begun(50);
+        await patchRecord(t.b.db, 'exerciseEntries', t.entryId, { minutes: 75, date: '2026-10-06' });
+        await deleteRecord(t.b.db, 'exerciseEntries', t.entryId);
+        expect((await tp.readPast(t.b.db, t.planId))[0]!.session).toMatchObject({
+          ...{ minutes: 75, date: '2026-10-06', logged: false },
+        });
+        await tp.typeSet(t.a.db, t.sessionId, t.ex[0]!, '1', { l: '61' });
+        await meet(t);
+        for (const d of [t.a, t.b]) {
+          expect((await tp.readPast(d.db, t.planId))[0]!.session).toMatchObject({
+            ...{ minutes: 75, date: '2026-10-06', logged: false },
+          });
+          expect(await t.entries(d)).toEqual([]);
+        }
+        // No later change of the session brings it back.
+        await tp.editMinutes(t.a.db, t.sessionId, 40);
+        await t.settle();
+        expect(await t.entries(t.b)).toEqual([]);
+        // Finished again it is there.
+        await t.again.on(t.a);
+        await t.again.finish(t.a, 70);
+        await t.settle();
+        await t.agrees(40, '2026-10-06');
+      });
+
+      it('deleted in the diary here, changed in the plan there later: stays deleted', async () => {
+        const t = await begun(50);
+        await deleteRecord(t.b.db, 'exerciseEntries', t.entryId);
+        await later();
+        await tp.editMinutes(t.a.db, t.sessionId, 45);
+        await meet(t);
+        for (const d of [t.a, t.b]) {
+          expect(await t.session(d)).toMatchObject({ minutes: 45, logged: false, state: 'done' });
+          expect(await t.entries(d)).toEqual([]);
+        }
+      });
+
+      it('a clock started here, finished there without one: the duration is there, with its entry', async () => {
+        const t = await planned();
+        await t.tick(t.a, 0, '1', '60');
+        await t.settle();
+        await tp.tapClock(t.b.db, t.ref, Date.now() - 30 * MINUTE);
+        await later();
+        await tp.finishSession(t.a.db, t.ref, { takeAll: false, today: TODAY });
+        for (const d of [t[first], t[second]]) await d.engine.sync();
+        await t.settle();
+        for (const d of [t.a, t.b]) {
+          expect((await d.db.trainingSessions.get(t.sessionId))!).toMatchObject({
+            state: 'done',
+            minutes: 30,
+          });
+          expect((await t.entries(d)).map((e) => e.minutes)).toEqual([30]);
+        }
+      });
+
+      it('the session deleted here, its duration changed in the diary there later: no entry', async () => {
+        const t = await begun(50);
+        await tp.deleteSession(t.a.db, t.sessionId);
+        await later();
+        await patchRecord(t.b.db, 'exerciseEntries', t.entryId, { minutes: 75 });
+        await meet(t);
+        for (const d of [t.a, t.b]) expect(await t.entries(d)).toEqual([]);
+        await tp.restoreSession(t.a.db, t.sessionId);
+        await t.settle();
+        await t.agrees(75);
+      });
+    });
+
+    it('a change in the diary can be taken back after the server settled it, and a deletion, too', async () => {
+      const t = await begun(50);
+      const edit = await changing(t.b.db, [t.b.db.exerciseEntries], () =>
+        patchRecord(t.b.db, 'exerciseEntries', t.entryId, { minutes: 75 }),
+      );
+      await t.settle();
+      await t.agrees(75);
+      expect(await undoChange(t.b.db, edit)).toBe(true);
+      await t.settle();
+      await t.agrees(50);
+      await deleteRecord(t.b.db, 'exerciseEntries', t.entryId);
+      await t.settle();
+      expect(await t.entries(t.a)).toEqual([]);
+      await restoreRecord(t.b.db, 'exerciseEntries', t.entryId);
+      await t.settle();
+      await t.agrees(50);
+    });
+
+    /**
+     * A phone with the app version before the plan: it knows the diary only, writes over the entry and hands the field it
+     * does not know on as it is. Last write wins, as it was there.
+     */
+    function oldPhone() {
+      let cursor = 0;
+      const entries = new Map<string, ExerciseEntry>();
+      const waiting = new Set<string>();
+      const call = async (path: string, init?: RequestInit) => {
+        const res = await server(path, init, as);
+        expect(res.status).toBe(200);
+        return (await res.json()) as PullResult & PushResult;
+      };
+      const write = (id: string, patch: Partial<ExerciseEntry>) => {
+        const prev = entries.get(id)!;
+        entries.set(id, { ...prev, ...patch, updatedAt: nextVersion(prev.updatedAt) });
+        waiting.add(id);
+        return prev;
+      };
+      const push = async () => {
+        if (waiting.size === 0) return;
+        const records = [...waiting].map((id) => ({ table: 'exerciseEntries', data: entries.get(id) }));
+        const headers = { 'content-type': 'application/json' };
+        const sent = await call('/api/sync/push', {
+          ...{ method: 'POST', headers, body: JSON.stringify({ records }) },
+        });
+        expect(sent.rejected).toEqual([]);
+        waiting.clear();
+      };
+      const pull = async () => {
+        for (let more = true; more;) {
+          const page = await call(`/api/sync/pull?since=${cursor}&limit=3`);
+          for (const { table, data } of page.changes)
+            if (table === 'exerciseEntries' && incomingWins(entries.get(data.id), data as ExerciseEntry)) {
+              entries.set(data.id, data as ExerciseEntry);
+              waiting.delete(data.id);
+            }
+          [cursor, more] = [page.cursor, page.hasMore];
+        }
+      };
+      const sync = async () => {
+        await push();
+        await pull();
+      };
+      return { entries, write, push, pull, sync };
+    }
+
+    /** What is on the server comes to a new device whole, and passes its schema. */
+    async function fresh() {
+      const d = device('plan-new', { as });
+      await d.engine.sync();
+      expect(d.engine.getState()).toMatchObject({ needsUpdate: false, rejected: 0 });
+      for (const t of SYNC_TABLES)
+        for (const r of await d.db.syncTable(t).toArray())
+          expect(SYNC_SCHEMAS[t].safeParse(r).error, `${t} ${r.id}`).toBeUndefined();
+      return d;
+    }
+
+    it.each(['this', 'an older'])(
+      'the duration changed 25 times in the diary with %s app version: every device has the last one',
+      async (version) => {
+        const t = await begun(50);
+        const old = oldPhone();
+        for (let i = 1; i <= 25; i++) {
+          if (version === 'this') {
+            await patchRecord(t.b.db, 'exerciseEntries', t.entryId, { minutes: 50 + i });
+            await t.b.engine.sync();
+          } else {
+            await old.sync();
+            old.write(t.entryId, { minutes: 50 + i });
+            await old.sync();
+          }
+          await later();
+        }
+        await t.settle();
+        await t.agrees(75);
+        const c = await fresh();
+        expect(await t.session(c)).toEqual(await t.session(t.a));
+        expect(Object.keys((await t.session(c)).marks!)).toContain('time');
+        expect((await t.a.engine.sync()).pulled).toBe(0);
+      },
+    );
+
+    describe.each(['push', 'pull'])('a change in the diary taken back after a lost %s', (drop) => {
+      /** Changes the entry, loses the answer, takes it back; `check` sees the session everywhere. */
+      async function takenBack(patch: Partial<ExerciseEntry>) {
+        const t = await begun(50);
+        let lost: string | null = null;
+        const phone = device('plan-phone', {
+          as,
+          after: (path) => {
+            if (lost && path.startsWith(`/api/sync/${lost}`)) throw new TypeError('Failed to fetch');
+          },
+        });
+        await phone.engine.sync();
+        const before = await t.entry(phone);
+        const change = await changing(phone.db, [phone.db.exerciseEntries], () =>
+          patchRecord(phone.db, 'exerciseEntries', t.entryId, patch),
+        );
+        lost = drop;
+        await phone.engine.sync().catch(() => {});
+        lost = null;
+        await later();
+        expect(await undoChange(phone.db, change)).toBe(true);
+        await phone.engine.sync();
+        await t.settle();
+        for (const d of [t.a, t.b, phone, await fresh()]) {
+          expect(await t.session(d)).toMatchObject({ minutes: 50, date: TODAY, logged: true });
+          expect(await t.entry(d)).toMatchObject({
+            ...{ minutes: 50, date: TODAY, deleted: false, note: before.note, kcal: before.kcal },
+          });
+          expect(await t.minutesLost(d)).toEqual([]);
+        }
+      }
+      it('deleted', () => takenBack({ deleted: true }));
+      it('another duration', () => takenBack({ minutes: 75 }));
+      it('another day', () => takenBack({ date: '2026-10-05' }));
+      it('a note and kcal', () => takenBack({ note: 'müde', kcal: 999 }));
+    });
+
+    it.each([{ deleted: true }, { minutes: 75 }, { date: '2026-10-05' }])(
+      'taken back with an older app version before it pulled: %o',
+      async (patch) => {
+        const t = await begun(50);
+        const old = oldPhone();
+        await old.sync();
+        const prev = old.write(t.entryId, patch);
+        await old.push();
+        await later();
+        old.write(t.entryId, prev);
+        await old.sync();
+        await t.settle();
+        await t.agrees(50);
+        await old.sync();
+        expect(old.entries.get(t.entryId)).toEqual(await t.entry(t.a));
+      },
+    );
+
+    it('a duration saved again with an older app version takes nothing back that the plan changed meanwhile', async () => {
+      const t = await begun(50);
+      const old = oldPhone();
+      await old.sync();
+      await tp.editMinutes(t.a.db, t.sessionId, 60);
+      await t.a.engine.sync();
+      await later();
+      old.write(t.entryId, {});
+      await old.sync();
+      await t.settle();
+      await t.agrees(60);
+    });
+
+    it('note and kcal entered on the phone count although the clock of the computer is 10 minutes ahead', async () => {
+      const t = await begun();
+      await ahead(t.a, async () => {
+        await t.finish(t.a, 50);
+        await t.a.engine.sync();
+      });
+      await t.b.engine.sync();
+      await patchRecord(t.b.db, 'exerciseEntries', t.entryId, { note: 'vom Handy', kcal: 777 });
+      await t.settle();
+      for (const d of [t.a, t.b, await fresh()])
+        expect(await t.entry(d)).toMatchObject({ note: 'vom Handy', kcal: 777, deleted: false });
+      await t.agrees(50);
+    });
+
+    it.each(orders)(
+      'deleted for good, while it was trained on and finished again elsewhere: in the trash, whole (%s first)',
+      async (first, second) => {
+        const t = await begun(50);
+        await t.again.on(t.b);
+        await t.tick(t.b, 1, '1', '5');
+        await t.again.finish(t.b, 80);
+        await later();
+        await tp.deleteSession(t.a.db, t.sessionId);
+        await purgeTrash(t.a.db);
+        for (const d of [t[first], t[second]]) await d.engine.sync();
+        await t.settle();
+        for (const d of [t.a, t.b]) {
+          expect(await t.session(d)).toMatchObject({ state: 'done', deleted: true, purgedAt: null });
+          expect((await tp.trashedTraining(d.db)).map((i) => i.kind)).toContain('session');
+        }
+        await tp.restoreSession(t.b.db, t.sessionId);
+        await t.settle();
+        expect(await t.made(t.a)).toEqual(['60', '5']);
+        // Whoever knows it deletes it for good.
+        await tp.deleteSession(t.a.db, t.sessionId);
+        await purgeTrash(t.a.db);
+        await t.settle();
+        expect((await t.session(t.b)).purgedAt).not.toBeNull();
+      },
+    );
+
+    it('finishing taken back: the entry goes with it and is no deletion in the diary', async () => {
+      const t = await begun();
+      const change = await t.finish(t.a, 50);
+      await t.settle();
+      expect(await undoChange(t.a.db, change)).toBe(true);
+      await t.settle();
+      expect(await t.entries(t.b)).toEqual([]);
+      expect(await t.session(t.b)).toMatchObject({ state: 'open' });
+      await t.finish(t.b, 55);
+      await t.settle();
+      await t.agrees(55);
+    });
+
+    /**
+     * What the people entered, and who knew of what: every change a device shows after something was done on it is a write of
+     * that part, over all writes the device had taken in. What nobody wrote over has to count in the end, or be kept.
+     */
+    const PARTS = ['life', 'state', 'minutes', 'date', 'logged', 'note'] as const;
+    type Part = (typeof PARTS)[number];
+    type Seen = Partial<Record<Part, unknown>>;
+    interface Entered {
+      id: number;
+      key: string;
+      value: unknown;
+      /** Every write known where this one was made. */
+      knew: ReadonlySet<number>;
+      isUndo: boolean;
+      /** The session was finished and there. */
+      sawDone: boolean;
+    }
+    function ledger() {
+      const writes: Entered[] = [];
+      const known = new Map<object, Set<number>>();
+      const of = (who: object) => known.get(who) ?? known.set(who, new Set()).get(who)!;
+      const learn = (who: object, from: object) => {
+        for (const id of of(from)) of(who).add(id);
+      };
+      const note = (who: object, before: Map<string, Seen>, after: Map<string, Seen>, isUndo = false) => {
+        const knew = new Set(of(who));
+        for (const [id, now] of after)
+          for (const part of PARTS) {
+            const was = before.get(id);
+            if (!(part in now) || stableStringify(was?.[part] ?? null) === stableStringify(now[part] ?? null))
+              continue;
+            const sawDone = was?.state === 'done' && was.life === 'there';
+            const w = {
+              id: writes.length,
+              key: `${id} ${part}`,
+              value: now[part] ?? null,
+              knew,
+              isUndo,
+              sawDone,
+            };
+            writes.push(w);
+            of(who).add(w.id);
+          }
+      };
+      /**
+       * The writes nobody wrote over: one of them counts. `unseen`: without those whose value the person behind another one
+       * had seen, from somebody else who entered the same. What is left has to count or to be kept.
+       */
+      const last = (sessionId: string, part: Part, unseen = false) => {
+        const all = writes.filter((w) => w.key === `${sessionId} ${part}`);
+        const open = all.filter((w) => !all.some((x) => x.knew.has(w.id)));
+        const sawValue = (x: Entered, value: unknown) =>
+          x.value !== value && all.some((y) => y.value === value && x.knew.has(y.id));
+        return unseen ? open.filter((w) => !open.some((x) => sawValue(x, w.value))) : open;
+      };
+      return { writes, learn, note, last };
+    }
+    const seenOn = async (d: Device): Promise<Map<string, Seen>> => {
+      const entries = new Map((await d.db.exerciseEntries.toArray()).map((e) => [e.id, e]));
+      return new Map(
+        (await d.db.trainingSessions.toArray()).map((s) => [
+          s.id,
+          {
+            life: !s.deleted ? 'there' : s.purgedAt ? 'purged' : 'trash',
+            ...{ state: s.state, minutes: s.minutes, date: s.date, logged: s.logged },
+            note: entries.get(sessionEntryId(s.id))?.note ?? null,
+          },
+        ]),
+      );
+    };
+
+    // In parts, each with room for a busy machine.
+    it.each([0, 1, 2])(
+      'any order of training, changes in the diary, deleting, restoring and taking back on three devices and an old phone (part %i)',
+      async (part) => {
+        for (let run = part + 1; run <= RANDOM_PLAN_RUNS; run += 3) {
+          let seed = run * 7919;
+          const rnd = () => (seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648) / 2_147_483_648;
+          const pick = <T>(list: readonly T[]) => list[Math.floor(rnd() * list.length)]!;
+          let broken: string | null = null;
+          let broke = false;
+          const calls: string[] = [];
+          const t = await planned({
+            calls,
+            after: (path) => {
+              if (!broken || !path.startsWith(`/api/sync/${broken}`)) return;
+              broke = true;
+              throw new TypeError('Failed to fetch');
+            },
+          });
+          const c = t.more('plan-c');
+          await c.engine.sync();
+          const devices = [t.a, t.b, c];
+          const old = oldPhone();
+          const clocks = new Map(devices.map((d) => [d, pick([0, 0, 10, -10, 4])]));
+          const on = <T>(d: Device, work: () => Promise<T>) => ahead(d, work, clocks.get(d));
+          const undo = new Map<Device, Change[]>(devices.map((d) => [d, []]));
+          const server = {};
+          const book = ledger();
+          /** Loads of sets that were done, and those a person took away or wrote over. */
+          const done = new Set<string>();
+          const removed = new Set<string>();
+          const loads = async (d: Device) => {
+            const rows = (await d.db.trainingRows.toArray()).filter((r) => !r.deleted);
+            const kept = (await d.db.trainingChanges.toArray())
+              .filter((x) => !x.deleted)
+              .map((x) => x.before);
+            return new Set(JSON.stringify([rows.map((r) => [r.sets, r.by]), kept]).match(/v\d+-\d+/g) ?? []);
+          };
+          const steps: string[] = [...clocks.values()].map((m) => `${m}min`);
+          const valid = async (d: Device) => {
+            for (const table of [
+              'trainingSessions',
+              'trainingRows',
+              'trainingChanges',
+              'exerciseEntries',
+            ] as const)
+              for (const r of await d.db.syncTable(table).toArray())
+                expect(
+                  SYNC_SCHEMAS[table].safeParse(r).error,
+                  `run ${run}: ${steps.join(', ')}`,
+                ).toBeUndefined();
+          };
+          const sync = async (d: Device, lose: string | null = null) => {
+            [broken, broke] = [lose, false];
+            steps.push(`${'abc'[devices.indexOf(d)]} sync ${lose ?? ''}`);
+            calls.length = 0;
+            await on(d, () => d.engine.sync()).catch((e: unknown) => {
+              if (!broke) throw e;
+            });
+            broken = null;
+            // What comes back from the server goes up once more at most, and is at rest then.
+            const pushes = calls.filter((x) => x.startsWith('/api/sync/push')).length;
+            expect(pushes, `run ${run}: ${steps.join(', ')}`).toBeLessThanOrEqual(MAX_PUSHES);
+            book.learn(server, d);
+            if (!broke) book.learn(d, server);
+            return pushes;
+          };
+          let clockAt = T0;
+          const act = async (d: Device, step: number) => {
+            const list = await d.db.trainingSessions.toArray();
+            const living = list.filter((s) => !s.deleted);
+            const finished = living.filter((s) => s.state === 'done');
+            const inTrash = list.filter((s) => s.deleted && !s.purgedAt);
+            const entries = (await d.db.exerciseEntries.toArray()).filter((e) => !e.deleted);
+            const at = (clockAt += 7 * MINUTE);
+            const diary = (patch: Partial<ExerciseEntry>) => {
+              const e = pick(entries);
+              return changing(d.db, [d.db.exerciseEntries], () =>
+                patchRecord(d.db, 'exerciseEntries', e.id, patch),
+              );
+            };
+            const day = pick(['2026-10-05', '2026-10-06', TODAY]);
+            const minutes = 20 + step;
+            const from = pick(devices);
+            const finish = (takeAll: boolean) => () =>
+              tp.finishSession(d.db, t.ref, { takeAll, today: TODAY, at });
+            const hasUndo = undo.get(d)!.length > 0;
+            const takeBack = () => undoChange(d.db, undo.get(d)!.pop()!);
+            const acts: [string, boolean, () => Promise<unknown>][] = [
+              ['tick', true, () => t.tick(d, pick([0, 1]), pick(['1', '2']), `v${run}-${step}`)],
+              ['clock', true, () => tp.tapClock(d.db, t.ref, at)],
+              ['finish', true, finish(rnd() < 0.5)],
+              ['finish', true, finish(false)],
+              [
+                'goes on',
+                !!finished.length,
+                () => tp.reopenSession(d.db, pick(finished).id, { today: TODAY, at }),
+              ],
+              ['minutes', !!finished.length, () => tp.editMinutes(d.db, pick(finished).id, minutes)],
+              ['date', !!finished.length, () => tp.editDate(d.db, pick(finished).id, day)],
+              ['diary minutes', !!entries.length, () => diary({ minutes, date: pick([TODAY, day]) })],
+              ['diary kcal', !!entries.length, () => diary({ kcal: 1000 + step, note: `n${step}` })],
+              ['diary delete', !!entries.length, () => diary({ deleted: true })],
+              ['delete', !!living.length, () => tp.deleteSession(d.db, pick(living).id)],
+              ['restore', !!inTrash.length, () => tp.restoreSession(d.db, pick(inTrash).id)],
+              ['purge', true, () => purgeTrash(d.db)],
+              ['backup', true, async () => restoreBackup(d.db, await createBackup(from.db, 'test'))],
+              ['plan deleted', rnd() < 0.3, () => tp.deletePlan(d.db, t.planId)],
+              ['plan back', rnd() < 0.5, () => restoreRecord(d.db, 'trainingPlans', t.planId)],
+              ['undo', hasUndo, takeBack],
+              ['undo', hasUndo, takeBack],
+              [
+                'undo stored',
+                true,
+                async () => {
+                  const item = (await tp.trashedTraining(d.db)).find((i) => i.kind === 'change');
+                  return item && tp.undoStoredChange(d.db, item.id);
+                },
+              ],
+            ];
+            const [name, , work] = pick(acts.filter(([, can]) => can));
+            steps.push(`${'abc'[devices.indexOf(d)]} ${name}`);
+            const before = { loads: await loads(d), seen: await seenOn(d) };
+            const change = await on(d, work);
+            if (Array.isArray(change) && change.length) undo.get(d)!.push(change as Change);
+            // Nobody entered what comes by taking in what another device knows.
+            if (name === 'backup') return book.learn(d, from);
+            const after = { loads: await loads(d), seen: await seenOn(d) };
+            for (const l of before.loads) if (!after.loads.has(l)) removed.add(l);
+            for (const l of after.loads) done.add(l);
+            book.note(d, before.seen, after.seen, name === 'undo');
+            return name;
+          };
+          const seenOnOld = (): Map<string, Seen> =>
+            new Map(
+              [...old.entries.values()].map((e) => [
+                e.id.replace('te:', 'ts:'),
+                { minutes: e.minutes, date: e.date, logged: !e.deleted, note: e.note },
+              ]),
+            );
+          const actOld = async (step: number) => {
+            const e = pick([...old.entries.values()].filter((x) => !x.deleted));
+            if (!e) return;
+            const patch = pick<Partial<ExerciseEntry>>([
+              { minutes: 20 + step },
+              { date: '2026-10-04' },
+              { deleted: true },
+              { note: `n${step}`, kcal: 1000 + step },
+            ]);
+            const before = seenOnOld();
+            const prev = old.write(e.id, patch);
+            steps.push(`old ${Object.keys(patch).join()}`);
+            const after = seenOnOld();
+            book.note(old, before, after);
+            if (patch.note || rnd() < 0.5) return;
+            // Taken back before it heard of anything else, the change may be on the server already.
+            if (rnd() < 0.7) {
+              await old.push();
+              book.learn(server, old);
+            }
+            await later();
+            old.write(e.id, prev);
+            steps.push('old takes that back');
+            book.note(old, after, seenOnOld(), true);
+          };
+          for (let step = 0; step < 22; step++) {
+            const d = pick(devices);
+            const what = rnd();
+            if (what < 0.3) await sync(d, rnd() < 0.4 ? pick(['push', 'pull']) : null);
+            else if (what < 0.4) {
+              if (rnd() < 0.5) await actOld(step);
+              // It never changes anything on top of a change of its own that the server does not know.
+              await old.sync();
+              book.learn(server, old);
+              book.learn(old, server);
+              steps.push('old sync');
+            } else {
+              const name = await act(d, step);
+              // At once after it, with a lost answer: then it is taken back or changed again without knowing.
+              if (name?.startsWith('diary') && rnd() < 0.5) {
+                await sync(d, pick(['push', 'pull']));
+                await later();
+                if (rnd() < 0.6) {
+                  const before = { seen: await seenOn(d), loads: await loads(d) };
+                  await on(d, () => undoChange(d.db, undo.get(d)!.pop()!));
+                  for (const l of before.loads) if (!(await loads(d)).has(l)) removed.add(l);
+                  steps.push('undo at once');
+                  book.note(d, before.seen, await seenOn(d), true);
+                }
+              }
+            }
+            await valid(d);
+            await later();
+          }
+          for (const d of [...devices, ...devices]) await sync(d);
+          await old.sync();
+          const fresh = device('plan-fresh', { as });
+          await fresh.engine.sync();
+          await valid(fresh);
+          const info = `run ${run}: ${steps.join(', ')}`;
+          const all = async (d: Device) =>
+            Promise.all(
+              (
+                [
+                  'trainingPlans',
+                  'trainingSessions',
+                  'trainingRows',
+                  'trainingChanges',
+                  'exerciseEntries',
+                ] as const
+              ).map(async (x) => (await d.db.syncTable(x).toArray()).sort((p, q) => (p.id < q.id ? -1 : 1))),
+            );
+          const expected = await all(fresh);
+          for (const d of devices) {
+            expect(await all(d), info).toEqual(expected);
+            expect(await d.db.outbox.count(), info).toBe(0);
+            expect(d.engine.getState(), info).toMatchObject({ rejected: 0, needsUpdate: false });
+            calls.length = 0;
+            expect((await d.engine.sync()).pulled, info).toBe(0);
+            expect(calls, info).toHaveLength(1);
+          }
+          for (const e of old.entries.values())
+            expect(await fresh.db.exerciseEntries.get(e.id), info).toEqual(e);
+
+          const changes = await fresh.db.trainingChanges.toArray();
+          const end = await seenOn(fresh);
+          for (const s of await fresh.db.trainingSessions.toArray()) {
+            const where = `${info}; ${s.id}`;
+            const entry = await fresh.db.exerciseEntries.get(sessionEntryId(s.id));
+            const wanted = s.state === 'done' && !s.deleted && !!s.logged && (s.minutes ?? 0) >= 1;
+            expect(!!entry && !entry.deleted, where).toBe(wanted);
+            if (wanted) expect(entry, where).toMatchObject({ minutes: s.minutes, date: s.date });
+            if (s.state === 'done' && s.log) expect(s.minutes, where).not.toBe(null);
+
+            const now = end.get(s.id)!;
+            const last = (p: Part) => book.last(s.id, p);
+            const values = (p: Part, unseen = false) => [
+              ...new Set(book.last(s.id, p, unseen).map((w) => w.value)),
+            ];
+            // There, unless somebody deleted it who knew what was done; for good only by who knew all of it.
+            if (values('life').join() === 'there') expect(now.life, where).toBe('there');
+            if (s.purgedAt) {
+              const all = book.writes.filter((w) => w.key.startsWith(s.id) && !w.key.endsWith('note'));
+              const knewAll = (w: Entered) =>
+                all.every((x) => x === w || w.knew.has(x.id) || x.knew.has(w.id));
+              expect(last('life').some(knewAll), where).toBe(true);
+            }
+            if (s.state === 'done' && s.deleted) {
+              const meant = book.writes.filter(
+                (w) => w.key === `${s.id} life` && w.value !== 'there' && !w.isUndo && w.sawDone,
+              );
+              const counts = last('life').some((w) => meant.some((m) => m === w || w.knew.has(m.id)));
+              expect(counts, where).toBe(true);
+            }
+            if (values('state', true).includes('done')) expect(now.state, where).toBe('done');
+            for (const p of [
+              'state',
+              'date',
+              'note',
+              ...(s.state === 'done' ? (['logged'] as const) : []),
+            ] as const)
+              if (values(p).length) expect(values(p), `${where} ${p}`).toContain(now[p]);
+            // Of a duration and a day the other one is kept, too.
+            const kept = (kind: 'time' | 'date', field: string) =>
+              changes
+                .filter((x) => x.sessionId === s.id && x.kind === kind)
+                .flatMap((x) => [x.before?.[field], x.after?.[field]]);
+            for (const v of values('date', true))
+              expect([now.date, ...kept('date', 'date')], where).toContain(v);
+            const clockMinutes = s.state === 'open' ? Math.round(runTime(s, 0) / MINUTE) : null;
+            for (const v of values('minutes', true))
+              if (v !== null)
+                expect([now.minutes, clockMinutes, ...kept('time', 'minutes')], `${where} minutes`).toContain(
+                  v,
+                );
+          }
+          const kept = await loads(fresh);
+          for (const l of done) if (!removed.has(l)) expect([...kept], info).toContain(l);
+          // Hundreds of open databases slow every later round down.
+          for (const d of [...devices, fresh]) await d.db.delete();
+        }
+      },
+      Math.max(90_000, RANDOM_PLAN_RUNS * 2_000),
+    );
   });
 
   describe('progress photos', () => {

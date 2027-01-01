@@ -8,11 +8,13 @@
 import {
   absorbedCount,
   absorbedShown,
+  entrySessionId,
   historyUndone,
   isMergedTable,
   stableStringify,
   type AnySyncRecord,
   type DayNote,
+  type SessionRow,
   type Settings,
   type SyncTable,
   type WeightEntry,
@@ -107,7 +109,12 @@ export function joined(db: UserDb, first: Change | null, next: Change): Change {
 const sameIn = (table: SyncTable, a: AnySyncRecord, b: AnySyncRecord) =>
   table === 'weightEntries'
     ? same({ ...a, history: null } as never, { ...b, history: null } as never)
-    : same(unstamped(table, a), unstamped(table, b));
+    : isSessionEntry(table, a)
+      ? same({ ...a, fromPlan: null } as never, { ...b, fromPlan: null } as never)
+      : same(unstamped(table, a), unstamped(table, b));
+/** The diary entry of a training session: what it notes of the session is the sync's (`trainingEntry.ts`), not the person's. */
+const isSessionEntry = (table: SyncTable, r: AnySyncRecord) =>
+  table === 'exerciseEntries' && entrySessionId(r.id) !== null;
 
 /**
  * Whether the record is still what the save wrote. An older version with the same content is it, too: the sync
@@ -116,6 +123,8 @@ const sameIn = (table: SyncTable, a: AnySyncRecord, b: AnySyncRecord) =>
  */
 function isWritten(db: UserDb, c: RecordChange, now: AnySyncRecord): boolean {
   if (!sameIn(c.table, now, c.record)) return false;
+  // Settled with its session it has a newer version, and still says what was written.
+  if (isSessionEntry(c.table, now)) return true;
   const [record, weight] = [c.record as WeightEntry, now as WeightEntry];
   const isWeight = c.table === 'weightEntries';
   // The day had no weight before: another device's cannot be left out of it.
@@ -214,8 +223,18 @@ export async function undoChange(db: UserDb, change: Change): Promise<boolean> {
       const restored = await patchRecord(db, 'dayNotes', prev.id, patch);
       known.set(versionKey({ table: 'dayNotes', record: prev }, noteEntered(db, prev)), restored!.updatedAt);
     }
-    for (const c of back) {
+    const sessions = new Map(
+      change.flatMap((c) => (c.table === 'trainingSessions' ? [[c.record.id, c] as const] : [])),
+    );
+    // A session before its diary entry, which follows it (`writeEntry`).
+    const inOrder = [...back].sort(
+      (x, y) => Number(y.table === 'trainingSessions') - Number(x.table === 'trainingSessions'),
+    );
+    for (const c of inOrder) {
       const { table, prev, record } = c;
+      // A session that goes again keeps what was entered: unreachable with it, and there when another device has finished it.
+      if (table === 'trainingRows' && !prev && sessions.get((record as SessionRow).sessionId)?.prev === null)
+        continue;
       if (prev) {
         const restored = await saveRecord(db, table, restoredFrom(c, prev, c.now));
         known.set(versionKey({ table, record: prev }), restored.updatedAt);

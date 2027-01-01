@@ -34,6 +34,7 @@ export * from './shopping.js';
 export * from './synonyms.js';
 export * from './sync.js';
 export * from './trainingClock.js';
+export * from './trainingEntry.js';
 export * from './trainingMerge.js';
 export * from './trainingPlan.js';
 export * from './weightHistory.js';

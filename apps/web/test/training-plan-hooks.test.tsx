@@ -1,5 +1,12 @@
 /** Reading the sessions of a training plan (`hooks/trainingPlan.ts`): what a tick reads again. The plan is invented. */
-import { addDays, sessionEntryId, trainingRowId, type PlanExercise } from '@ft/shared';
+import {
+  addDays,
+  sessionEntryId,
+  timerState,
+  trainingRowId,
+  type PlanExercise,
+  type SessionRow,
+} from '@ft/shared';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { UserDb } from '@/db/dexie';
@@ -14,6 +21,8 @@ import {
   typeSet,
 } from '@/db/trainingPlan';
 import { deleteRecord, saveRecord } from '@/db/write';
+import type { Group } from '@/features/desktop/trainingPlan/sheetModel';
+import { useSetWrites } from '@/features/desktop/trainingPlan/useSetWrites';
 import {
   useChangedPlaces,
   usePlanSessions,
@@ -121,9 +130,29 @@ describe('usePlanSessions', () => {
     await act(async () => void (await db.exerciseEntries.update(sessionEntryId(last), { minutes: 77 })));
     await waitFor(() => expect(result.current!.past.at(-1)!.session.minutes).toBe(77));
     await act(async () => void (await deleteRecord(db, 'exerciseEntries', sessionEntryId(last))));
-    await waitFor(() => expect(result.current!.past.at(-1)!.session.minutes).toBe(5));
+    // The duration entered there stays with the session.
+    await waitFor(() => expect(result.current!.past.at(-1)!.session.logged).toBe(false));
+    expect(result.current!.past.at(-1)!.session.minutes).toBe(77);
     await act(async () => void (await deleteSession(db, last)));
     await waitFor(() => expect(result.current!.past).toHaveLength(4));
+  });
+  it('Enter on a set that is ticked already leaves a paused clock alone, a new tick starts it', async () => {
+    const { result } = renderHook(() => useSetWrites(day(), (fn) => fn()));
+    const group = (exerciseId: string, row?: SessionRow) =>
+      ({
+        ...{ exerciseId, name: 'Rudern', kind: 'planned', skipped: false, keys: ['1', '2'], row },
+        ...{ fill: { '1': { l: '40', r: '10' } } },
+      }) as unknown as Group;
+    const state = async () => timerState((await db.trainingSessions.get(id()))?.log);
+    await act(async () => result.current.tick(group(ex[0]!), '1', true));
+    await waitFor(async () => expect(await state()).toBe('running'));
+    await tapClock(db, day());
+    const row = await db.trainingRows.get(trainingRowId(id(), ex[0]!));
+    await act(async () => result.current.enter(group(ex[0]!, row), '1', {}));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(await state()).toBe('paused');
+    await act(async () => result.current.tick(group(ex[1]!), '1', true));
+    await waitFor(async () => expect(await state()).toBe('running'));
   });
   it('passes over rows without a living session', async () => {
     const gone = `ts:${unitId}:2026-01-01:0`;

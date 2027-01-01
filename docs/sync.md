@@ -292,7 +292,7 @@ stehen in [`features/plan.md`](features/plan.md); geschrieben wird nur in `apps/
 
 ## Trainingsplan
 
-Migration `0037`, Dexie v13. Vier Tabellen; Felder und Grenzen stehen in `packages/shared/src/schemas.ts`, die Fachregeln in
+Migration `0037`, Dexie v13. Vier Tabellen und das Feld `exerciseEntries.fromPlan`; Felder und Grenzen stehen in `packages/shared/src/schemas.ts`, die Fachregeln in
 `packages/shared/src/trainingPlan.ts` und `trainingClock.ts`.
 
 | Tabelle            | Ein Datensatz je                       | Kennung                                                                          |
@@ -310,7 +310,7 @@ davon: `push` überschreibt die Zeile auf dem Server, der Pull ersetzt sie auf d
 `mergeTraining` (`packages/shared/src/trainingMerge.ts`) an die Stelle des bloßen Überschreibens. Dafür trägt jeder Datensatz, was
 `stampTraining` bei jedem Schreiben setzt:
 
-- `seen`: je Gerät der letzte Schreibvorgang, auf dem diese Fassung aufbaut (ein Versionsvektor, höchstens 20 Geräte). Das Gerät ist eine
+- `seen`: je Gerät der letzte Schreibvorgang, auf dem diese Fassung aufbaut (ein Versionsvektor, begrenzt durch `limitedSeen`). Das Gerät ist eine
   zufällige Kennung aus 8 Zeichen in derselben Datenbank wie die Datensätze.
 - `marks`: je Teil des Datensatzes (jeder Satz, der Ersatz, „weggelassen“, Uhr, Datum, Zustand, …) der Schreibvorgang, aus dem er stammt,
   `<Gerät>:<Zeit zur Basis 36>`; `*` gilt für alle Teile ohne eigene Marke.
@@ -325,16 +325,60 @@ Die Regeln:
 4. Ein anderswo gemachter Satz hebt „weggelassen“ auf; Eingetragenes macht eine entfernte Zeile wieder lebendig. Zeigt die Zeile danach
    eine andere Übung als die, in der ein Gerät Werte eingetragen hat, liegt dessen ganze Zeile als Änderung (`kind: 'row'`) bereit.
 5. Ein beendeter Termin bleibt beendet, wenn das andere Gerät davon nichts wusste und nur die Uhr bedient hat. Dessen Verlauf liegt als
-   Änderung (`kind: 'time'`) bereit. Ein gelöschter Termin bleibt gelöscht; was anderswo darin geändert wurde, kommt beim
-   Wiederherstellen mit.
-6. Ein Tagebucheintrag `te:…` steht nur für einen beendeten Termin. Führt ein Gerät den Termin weiter, während ein anderes offline Dauer
-   oder Datum ändert (und damit den Eintrag neu schreibt), setzt der Server am Ende des Push den Grabstein auf den Eintrag
-   (`updatedAt` + 1), sobald ein Termin dieses Push offen oder gelöscht ist. Nur Termine lösen das aus: Die Einträge eines beendeten
-   Termins können in einem Paket davor ankommen. Die Dauer selbst liegt als Änderung bereit.
+   Änderung (`kind: 'time'`) bereit. Lief die Uhr nur dort, endet sie mit dem Beenden und ergibt die Dauer.
+6. **Ein Löschen zählt für ein beendetes Training nur, wenn das löschende Gerät es beendet kannte.** Hat es nur den offenen Termin
+   gelöscht (auch endgültig, mit dem Plan oder durch „Rückgängig“ an der ersten Eingabe) und ein anderes ihn inzwischen beendet, lebt das
+   beendete Training weiter. Sonst bleibt ein gelöschter Termin gelöscht; was anderswo darin geändert wurde, kommt beim Wiederherstellen
+   mit. Hat ein Gerät wiederhergestellt, was ein anderes gleichzeitig gelöscht hat, ist es da.
+7. „Endgültig löschen“ setzt nur `purgedAt` am Termin. Zeilen und Änderungen bleiben unverändert und sind ohne lebenden Termin nicht
+   erreichbar: Wären sie Grabsteine, käme ein anderswo wiederhergestelltes oder beendetes Training leer zurück. Ein endgültig gelöschter
+   Plan, der noch Beendetes hält, steht wieder im Papierkorb.
+8. **Endgültig gelöscht ist ein Termin nur, wenn das löschende Gerät alles an ihm kannte.** Ging er anderswo weiter, liegt er mit allen
+   Werten im Papierkorb (`purgedAt: null`).
 
 Das Ergebnis hängt nicht davon ab, wer zuerst ankommt und wer zusammenführt: Es ist überall derselbe Datensatz mit einer Version, die
 1 ms neuer ist als beide, und die Änderungen haben dieselben Kennungen. Ihr `updatedAt` ist der Zeitpunkt der unterlegenen Eingabe;
 eine schon gelöschte oder zurückgenommene Änderung lebt deshalb nicht wieder auf. Gespeichert wird sie nur, wenn es ihre Kennung noch nicht gibt.
+
+**Termin und Tagebucheintrag.** Zusammengeführt werden nur Termine, der Eintrag `te:…` folgt (`packages/shared/src/trainingEntry.ts`):
+
+- **Der Termin hat recht, der Eintrag folgt.** Beendet, nicht gelöscht, im Tagebuch gewollt (`logged: true`) und mindestens 1 Minute:
+  Der Eintrag lebt mit Dauer und Datum des Termins. Sonst ist er ein Grabstein.
+- **Was jemand im Tagebuch tut, geht beim Schreiben in den Termin** (`writeEntry`, in der Transaktion von `writeRecord`): Dauer, Datum,
+  gelöscht (`logged: false`) und zurückgeholt (`logged: true`) sind ein Schreibvorgang dieses Geräts am Termin, wie einer im
+  Trainingsplan, mit Stempel. Verglichen wird mit dem Eintrag, wie er gespeichert ist. Deshalb gilt auch ein „Rückgängig“, wenn die
+  erste Fassung schon auf dem Server liegt und die Antwort verloren ging: Es ist der spätere Schreibvorgang, der den ersten kannte.
+- Gelöscht im Tagebuch bleibt der Eintrag, bis der Termin weitergeht und neu beendet wird oder jemand ihn im Tagebuch zurückholt. Geht
+  der Eintrag nur mit seinem Termin, ändert das `logged` nicht.
+- **Getippte kcal, Notiz, Intensität und der Rest** stehen nur am Eintrag und kommen aus der Fassung, in der eine Person sie zuletzt
+  geändert hat (`fromPlan.details`, `fromPlan.at`), auch wenn eine andere Fassung die neuere ist. Eine Änderung gilt immer als später als
+  die, auf der sie aufbaut, auch wenn deren Gerät eine vorgehende Uhr hatte. Gerechnete kcal folgen der Dauer.
+
+Das Gerät trägt dafür Termine und Änderungen in jede Transaktion mit, die `exerciseEntries` schreibt (`UserDb.transaction`).
+
+**Ältere App-Versionen** kennen keine Termine und ändern nur den Eintrag. `fromPlan` tragen sie unverändert mit: was der Termin beim
+Schreiben sagte (Dauer, Datum, gelöscht), und `version`, das `updatedAt` dieser Fassung. Bei jedem Zusammentreffen (`push`, Pull, Sicherung,
+Schreiben im Plan) holt `settleSession` das nach, für alle Fassungen, die aufeinandertreffen, auch die unterlegene:
+
+- Weicht der Eintrag von `fromPlan` ab, war das eine Person. Es wird ein Schreibvorgang mit eigener Kennung (`_` und 7 Zeichen). Kannte
+  sie den Wert des Termins, gilt ihrer; sonst der spätere, und der andere liegt als Änderung mit `lost` bereit. Ist der Termin wieder
+  offen, liegt die Dauer ebenso bereit.
+- Sagt der Eintrag genau dasselbe wie `fromPlan`, ist aber neuer als `version`, hat jemand eine Änderung zurückgenommen, die schon
+  angekommen war. Das gilt nur gegen Werte, die selbst aus einem solchen Eintrag stammen, nie gegen eine Änderung im Plan.
+- Nicht zu erkennen bleibt: eine zurückgenommene Notiz oder kcal, und die Rücknahme nur der letzten von mehreren Änderungen, solange das
+  alte Gerät dazwischen nichts abgeholt hat. Dann bleibt der angekommene Wert stehen.
+
+Nach einem Durchgang gibt es keine Abweichung mehr: Ein zweiter ändert nichts, deshalb schieben Geräte und Server nichts hin und her. Den
+ersten Eintrag eines Termins schreibt nur ein Gerät, denn es kennt das Gewicht des Tages (`addMissingEntries` nach dem Pull, wenn die Dauer
+erst beim Zusammenführen entstand). Einträge ohne `te:` berührt das nicht.
+
+**Was abgeleitet wird, muss jedes Gerät lesen können.** Ein Datensatz, der sein Schema verletzt, verschwindet beim Pull, und die Geräte
+kommen nicht zur Ruhe. Deshalb ist jede wachsende Liste dort begrenzt, wo sie geschrieben wird: `seen` durch `limitedSeen` (20 Geräte und
+getrennt davon 10 Änderungen älterer App-Versionen, die also nie ein Gerät verdrängen), `log` durch `shortened` (über 180 Ereignisse geht
+die Zeit der ersten Abschnitte in `baseMs`, die Uhr läuft mit derselben Dauer weiter), `marks` durch die festen Namen der Teile.
+Darüber hinaus prüfen `mergeTraining`, `settleSession` und `writeEntry` ihr Ergebnis gegen das Schema. Passt es nicht, bleibt die gültige Fassung
+unverändert und der Fehler steht im Protokoll (Server: `derived training data not stored`, Gerät: Konsole). Einer zu langen Änderung mit
+`lost` fehlt nur `after`.
 
 **Warum so**: Eine feinere Aufteilung (ein Datensatz je Satz) hilft nicht, denn auch zwei Fassungen desselben Satzes verlieren eine. Ob
 etwas verloren geht oder nur ordentlich geändert wurde, sieht man einer Fassung ohne `seen` nicht an: Jede gewöhnliche zweite Änderung
@@ -564,8 +608,9 @@ Die Hauswartung löscht Bilder, die 30 Tage nach dem Hochladen kein Foto mit `pu
 ## Tests
 
 - `packages/shared/test/sync.test.ts`: LWW-Regel, Gleichstand, Grabsteine
+- `packages/shared/test/training-bounds.test.ts`: nach jeder Folge von Änderungen passt jeder Datensatz zu seinem Schema
 - `packages/shared/test/training-merge.test.ts`: zwei und drei Geräte am selben Termin, jede Regel und zufällige Reihenfolgen;
-  `training-plan.test.ts` und `training-clock.test.ts`: die Fachregeln des Trainingsplans
+  `training-plan.test.ts` und `training-clock.test.ts`: die Fachregeln des Trainingsplans und der Tagebucheintrag
 - `apps/web/test/training-stamps.test.ts`: Gerätekennung, Stempel und Rückgängig auf einem Gerät
 - `packages/shared/test/weight-history.test.ts`: frühere Werte eines Gewichts, jede Regel
 - `apps/api/test/sync.test.ts`: Server: Round-Trip aller Tabellen, Nutzer-Isolation, LWW, Paging über
@@ -575,7 +620,9 @@ Die Hauswartung löscht Bilder, die 30 Tage nach dem Hochladen kein Foto mit `pu
   App-Update nach übersprungenen Änderungen, JSON-Wiederherstellung gegen neuere Serverdaten, Neu-Hochladen nach einem Server-Restore,
   zwei Geräte übernehmen das Foto einer alten Gruppe und eines alten Pakets, geleerte Listen kommen auf beiden zurück,
   jede Zeile der Tabelle „Gleichzeitige Änderungen“ der Einkaufslisten, zwei Geräte übernehmen dasselbe geplante Gericht, zwei Geräte ändern das Gewicht eines Tages, das Aussehen auf zwei Geräten,
-  Trainings auf zwei und drei Geräten mit abgebrochenen Läufen, Sicherungen und zufälligen Reihenfolgen)
+  Trainings auf zwei und drei Geräten mit abgebrochenen Läufen, Sicherungen und zufälligen Reihenfolgen). Der Zufallstest mit
+  Trainingsplan, Tagebuch, verstellten Uhren und einem alten Handy führt Buch, wer was eingegeben hat und was er dabei kannte: Was
+  niemand überschrieben hat, muss am Ende gelten oder als Änderung bereitliegen. Mehr Runden: `RANDOM_PLAN_RUNS=500`
 - `packages/shared/test/look.test.ts`, `apps/web/test/look-sync.test.tsx`, `apps/web/e2e/desktop-look-sync.spec.ts`: das
   Aussehen auf mehreren Geräten
 - `apps/web/test/plan.test.ts`: der Wochenplan auf einem Gerät
