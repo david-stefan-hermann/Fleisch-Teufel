@@ -1,6 +1,6 @@
 import { ageOn, type Settings } from '@ft/shared';
 import { useState } from 'react';
-import { useDb } from '@/app/session';
+import { useDb, useFeatures } from '@/app/session';
 import { DateField } from '@/components/DateField';
 import { PartsCard } from '@/components/desktop/PartsCard';
 import { Field } from '@/components/Field';
@@ -14,6 +14,7 @@ import { useSettings, useToday } from '@/hooks/data';
 import { useSent } from '../goals/useSent';
 import { useDraft } from '../shared/useDraft';
 import { useSaveSetting } from '../shared/useSaveSetting';
+import { GlucoseRangeFields } from './GlucoseRangeFields';
 
 /** Sex and birth date, each applies at once. Height, activity and goal stand on "Bedarf und Ziele". */
 export function ProfileCard() {
@@ -108,10 +109,14 @@ function BirthDate({
   );
 }
 
-/** What counts toward the day's goal (on the phone two switches of "Mehr"), and how a weight is entered. */
+/**
+ * What counts toward the day's goal (on the phone two switches of "Mehr"), how a weight is entered, and the range of the
+ * glucose page for an account that has it.
+ */
 export function CreditCard() {
   const s = useSettings();
   const save = useSaveSetting();
+  const { bolus } = useFeatures();
   const credit = (patch: Partial<Settings>) => save('Anrechnung', patch);
   return (
     <PartsCard title="Anrechnung">
@@ -140,6 +145,13 @@ export function CreditCard() {
               <WeightInputFields value={s} onChange={(patch) => void save('Gewichtseingabe', patch)} />
             </SectionBody>
           </Section>
+          {bolus && (
+            <Section title="Zielbereich Blutzucker">
+              <SectionBody>
+                <GlucoseRangeFields settings={s} onSave={(patch) => save('Zielbereich', patch)} />
+              </SectionBody>
+            </Section>
+          )}
         </>
       )}
     </PartsCard>

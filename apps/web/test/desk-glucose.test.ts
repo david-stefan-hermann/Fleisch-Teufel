@@ -9,12 +9,13 @@ import {
   dayStartAt,
   glucoseDays,
   glucoseProfile,
+  glucoseRangeOf,
   glucoseStats,
   thinned,
   topOf,
   wallPoints,
 } from '@/features/desktop/glucose/readings';
-import { share } from '@/features/desktop/glucose/words';
+import { LEGEND, rangeText, share } from '@/features/desktop/glucose/words';
 
 /** What the glucose page works out. All values are invented. */
 
@@ -45,8 +46,9 @@ function held(from: number, to: number, mgdl: (at: number) => number | null = ()
 }
 const daysHeld = (n: number, mgdl?: (at: number) => number | null, first: ISODate = DAY) =>
   held(dayStartAt(first, START), dayStartAt(addDays(first, n), START), mgdl);
-const stats = (h: Held, n: number, now = h.to, first: ISODate = DAY) =>
-  glucoseStats(glucoseDays(h, first, addDays(first, n - 1), START), { now, first: h.first });
+const USUAL = glucoseRangeOf({ glucoseLowMmol: null, glucoseHighMmol: null });
+const stats = (h: Held, n: number, now = h.to, first: ISODate = DAY, range = USUAL) =>
+  glucoseStats(glucoseDays(h, first, addDays(first, n - 1), START), { now, first: h.first }, range);
 
 describe('the days', () => {
   it('begin at the hour of the app, so the night belongs to the day before', () => {
@@ -110,6 +112,14 @@ describe('the figures', () => {
     )!;
     expect(s.range).toEqual({ in: 0.5, below: 0.25, above: 0.25 });
   });
+  it('count by an own range, its limits included', () => {
+    const start = dayStartAt(DAY, START);
+    const own = glucoseRangeOf({ glucoseLowMmol: 4.5, glucoseHighMmol: 8 });
+    expect(own).toEqual({ mmol: [4.5, 8], mgdl: [81, 144] });
+    const h = daysHeld(1, (t) => [80, 81, 144, 145][Math.floor((t - start) / (6 * HOUR))]!);
+    expect(stats(h, 1)!.range).toEqual({ in: 1, below: 0, above: 0 });
+    expect(stats(h, 1, h.to, DAY, own)!.range).toEqual({ in: 0.5, below: 0.25, above: 0.25 });
+  });
   it('never count time without values as in range, and say nothing with too few of them', () => {
     const start = dayStartAt(DAY, START);
     const until = (hours: number) => daysHeld(1, (t) => (t - start < hours * HOUR ? 120 : null));
@@ -147,6 +157,25 @@ describe('the figures', () => {
     expect(share(0.997)).toMatch(/^>\s99\s%$/);
     expect(share(0)).toMatch(/^0\s%$/);
     expect(share(1)).toMatch(/^100\s%$/);
+  });
+});
+
+describe('the range', () => {
+  it('is exactly 70 to 180 mg/dl unless the person set one, each limit by itself', () => {
+    const usual = { mmol: [3.9, 10], mgdl: [70, 180] };
+    expect(USUAL).toEqual(usual);
+    // A record from before the fields.
+    expect(glucoseRangeOf({} as never)).toEqual(usual);
+    expect(glucoseRangeOf({ glucoseLowMmol: 5, glucoseHighMmol: null }).mmol).toEqual([5, 10]);
+    expect(glucoseRangeOf({ glucoseLowMmol: null, glucoseHighMmol: 7.8 }).mmol).toEqual([3.9, 7.8]);
+  });
+  it('is the usual one when two limits that came together by chance leave none', () => {
+    expect(glucoseRangeOf({ glucoseLowMmol: 6.5, glucoseHighMmol: 5 })).toEqual(USUAL);
+  });
+  it('stands in the texts', () => {
+    const own = glucoseRangeOf({ glucoseLowMmol: 4, glucoseHighMmol: 8.5 });
+    expect(rangeText(own)).toBe('4,0\u00a0bis\u00a08,5\u00a0mmol/l');
+    expect(LEGEND.range(own).label).toBe('Bereich 4,0\u00a0bis\u00a08,5\u00a0mmol/l');
   });
 });
 
@@ -228,8 +257,9 @@ describe('the drawing', () => {
       { min: 15, mmol: 15 },
     ]);
   });
-  it('has a scale to 14, higher with a higher value', () => {
-    expect([9, 14, 14.1, 19.5].map(topOf)).toEqual([14, 14, 16, 20]);
+  it('has a scale to 14, higher with a higher value or range', () => {
+    expect([9, 14, 14.1, 19.5].map((v) => topOf(v, USUAL))).toEqual([14, 14, 16, 20]);
+    expect(topOf(9, glucoseRangeOf({ glucoseLowMmol: null, glucoseHighMmol: 15 }))).toBe(16);
   });
 });
 

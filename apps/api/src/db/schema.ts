@@ -113,6 +113,8 @@ export const userSettings = pgTable(
     dayStartHour: integer(),
     waterPhases: jsonb().$type<WaterPhase[]>(),
     poses: jsonb().$type<string[]>(),
+    glucoseLowMmol: doublePrecision(),
+    glucoseHighMmol: doublePrecision(),
     look: jsonb().$type<Look>(),
   },
   syncExtras,

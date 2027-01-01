@@ -14,7 +14,8 @@ import { SWAPPED_PATHS } from '@/app/desktopPlace';
 import { SETTINGS_TILES, settingsPlace } from '@/app/settingsPlace';
 import { Page, Section, SectionBody } from '@/components/Page';
 import { PageCard } from '@/components/desktop/PageCard';
-import { UserDb } from '@/db/dexie';
+import { undoChange } from '@/db/change';
+import { UserDb, type Change } from '@/db/dexie';
 import { DEFAULT_SETTINGS, saveSettings } from '@/db/settings';
 import { PhoneCard } from '@/features/desktop/frame/PhoneCard';
 import { AccessCard } from '@/features/desktop/settings/AccessCard';
@@ -27,9 +28,15 @@ import { useTellDirty } from '@/lib/phoneWindow';
 /* The page "Einstellungen" of a computer: many cards beside each other write the same record. */
 
 let db: UserDb;
-vi.mock('@/app/session', () => ({ useDb: () => db }));
+let bolus = true;
+vi.mock('@/app/session', () => ({ useDb: () => db, useFeatures: () => ({ bolus }) }));
 const ask = vi.hoisted(() => vi.fn<() => Promise<boolean>>());
 const notified = vi.hoisted(() => [] as string[]);
+const changed = vi.hoisted(() => [] as { what: string; change: unknown }[]);
+vi.mock('@/lib/notifyChanged', async (orig) => ({
+  ...(await orig<object>()),
+  notifyChanged: (_db: unknown, what: string, change: unknown) => void changed.push({ what, change }),
+}));
 vi.mock('@/lib/notify', async (orig) => {
   const real = await orig<typeof import('@/lib/notify')>();
   const notify = (text: string) => void notified.push(text);
@@ -67,6 +74,8 @@ beforeEach(async () => {
     unobserve() {}
     disconnect() {}
   };
+  bolus = true;
+  changed.length = 0;
   db = new UserDb(`t-${uuidv7()}`);
   const { id: _i, updatedAt: _u, deleted: _d, ...profile } = DEFAULT_SETTINGS;
   await saveSettings(db, { ...profile, sex: 'male', birthDate: '1990-05-01', heightCm: 180 });
@@ -165,6 +174,90 @@ describe('cards beside each other', () => {
   });
 });
 
+describe('the range of the glucose page', () => {
+  const field = (name: 'Von' | 'Bis') => screen.findByLabelText<HTMLInputElement>(name);
+  async function show() {
+    render(<CreditCard />);
+    return { low: await field('Von'), high: await field('Bis') };
+  }
+  const type = (input: HTMLInputElement, value: string) => fireEvent.change(input, { target: { value } });
+  const range = async () => {
+    const s = (await stored())!;
+    return [s.glucoseLowMmol, s.glucoseHighMmol];
+  };
+  const settle = () => act(() => new Promise((r) => setTimeout(r, 30)));
+
+  it('shows the usual limits, and is not there without the feature', async () => {
+    const { low, high } = await show();
+    expect(screen.getByRole('heading', { name: 'Zielbereich Blutzucker' })).toBeTruthy();
+    expect([low.value, high.value]).toEqual(['3,9', '10,0']);
+    cleanup();
+    bolus = false;
+    render(<CreditCard />);
+    await screen.findByText('Gewichtseingabe (Maßband)');
+    expect(screen.queryByText('Zielbereich Blutzucker')).toBeNull();
+  });
+  it('is saved by leaving the field or Enter, alone, and can be taken back', async () => {
+    const { low, high } = await show();
+    type(low, '4,5');
+    await settle();
+    expect(await range()).toEqual([null, null]);
+    fireEvent.blur(low);
+    await waitFor(async () => expect(await range()).toEqual([4.5, null]));
+    type(high, '8,04');
+    fireEvent.keyDown(high, { key: 'Enter' });
+    await waitFor(async () => expect(await range()).toEqual([4.5, 8]));
+    await waitFor(() => expect(high.value).toBe('8,0'));
+    expect(await stored()).toMatchObject({ birthDate: '1990-05-01', heightCm: 180 });
+    expect(changed.map((c) => c.what)).toEqual(['Zielbereich', 'Zielbereich']);
+    await act(() => undoChange(db, changed[0]!.change as Change));
+    await waitFor(() => expect(low.value).toBe('3,9'));
+    expect(await range()).toEqual([null, 8]);
+  });
+  it('refuses what is out of the limits or not below the other one, Esc takes it back', async () => {
+    const { low, high } = await show();
+    const refused = async (input: HTMLInputElement, value: string, text: string) => {
+      type(input, value);
+      fireEvent.blur(input);
+      expect(await screen.findByText(text)).toBeTruthy();
+      await settle();
+      fireEvent.keyDown(input, { key: 'Escape' });
+      expect(screen.queryByText(text)).toBeNull();
+    };
+    await refused(low, '2,9', 'Zwischen 3 und 7 mmol/l');
+    await refused(low, '7,1', 'Zwischen 3 und 7 mmol/l');
+    await refused(high, '4,9', 'Zwischen 5 und 15 mmol/l');
+    await refused(high, '15,1', 'Zwischen 5 und 15 mmol/l');
+    expect([low.value, high.value]).toEqual(['3,9', '10,0']);
+    expect(await range()).toEqual([null, null]);
+    await act(() => saveSettings(db, { glucoseHighMmol: 5.5 }));
+    await waitFor(() => expect(high.value).toBe('5,5'));
+    await refused(low, '5,5', 'Zwischen 3 und 5,4 mmol/l');
+    await act(() => saveSettings(db, { glucoseLowMmol: 6, glucoseHighMmol: 9 }));
+    await waitFor(() => expect(low.value).toBe('6,0'));
+    await refused(high, '6', 'Zwischen 6,1 und 15 mmol/l');
+    expect(await range()).toEqual([6, 9]);
+  });
+  it('goes back to the usual limit when emptied; the same value again saves nothing', async () => {
+    await saveSettings(db, { glucoseLowMmol: 5 });
+    const { low, high } = await show();
+    expect(low.value).toBe('5,0');
+    type(low, '');
+    fireEvent.blur(low);
+    await waitFor(async () => expect(await range()).toEqual([null, null]));
+    await waitFor(() => expect(low.value).toBe('3,9'));
+    changed.length = 0;
+    for (const value of ['', '10', '10,04']) {
+      type(high, value);
+      fireEvent.blur(high);
+      await settle();
+      expect(high.value).toBe('10,0');
+    }
+    expect(changed).toEqual([]);
+    expect(await range()).toEqual([null, null]);
+  });
+});
+
 describe('leaving a card with something typed', () => {
   async function start() {
     const root = createRootRoute({ component: Outlet });
@@ -233,7 +326,9 @@ describe('places', () => {
     const hits = (q: string, offers = all) => findSettings(AREAS, offers, q).map((h) => h.label);
     expect(hits('')).toHaveLength(7);
     expect(hits('maßband')).toEqual(['Anrechnung']);
-    expect(hits('blutz')).toEqual(['Blutzucker']);
+    expect(hits('zielbereich')).toEqual(['Anrechnung']);
+    expect(hits('zielbereich', { ...all, bolus: false })).toEqual([]);
+    expect(hits('blutz')).toEqual(['Anrechnung', 'Blutzucker']);
     expect(hits('blutz', { ...all, bolus: false })).toEqual([]);
     expect(hits('verbind')).toEqual(['Verbindungen']);
     expect(hits('konto')).toEqual(['Konto']);

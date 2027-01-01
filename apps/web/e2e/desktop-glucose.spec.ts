@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { createHash } from 'node:crypto';
 import { signIn } from './account';
 import { appDay } from './days';
-import { navLink } from './deskAccount';
+import { navLink, toast } from './deskAccount';
 import { seedHistory } from './historySeed';
 
 /** The glucose page of the desktop variant: readings from the server beside the meals of the diary. All values invented. */
@@ -115,6 +115,47 @@ test('figures, all days on each other, one day, the meals; never a dose', async 
   await page.setViewportSize({ width: 1440, height: 900 });
   await expect(page).toHaveURL(/\/glucose$/);
   await expect(page.getByRole('heading', { level: 1, name: 'Blutzucker' })).toBeVisible();
+});
+
+test('an own range from the settings shows and counts on the page', async ({ page }) => {
+  await glucoseAccount(page, 'range');
+  await upload(page, 8);
+  await page.goto('/more');
+  const settings = page.locator('[data-column-card="credit"]');
+  const [low, high] = [settings.getByLabel('Von'), settings.getByLabel('Bis')];
+  await expect(low).toHaveValue('3,9', { timeout: 30_000 });
+  await expect(high).toHaveValue('10,0');
+  await high.fill('3,5');
+  await high.press('Tab');
+  await expect(settings.getByText('Zwischen 5 und 15 mmol/l')).toBeVisible();
+  // The readings are 6.7, for an hour a day 11.1 mmol/l.
+  await high.fill('6,5');
+  await high.press('Enter');
+  await expect(toast(page, 'Zielbereich geändert')).toBeVisible();
+  await low.fill('4,5');
+  await low.press('Tab');
+  await settings.scrollIntoViewIfNeeded();
+  await settings.screenshot({ path: test.info().outputPath('range-card.png') });
+
+  const tile = page.getByRole('region', { name: 'Time in Range' });
+  await navLink(page, 'Blutzucker').click();
+  await expect(main(page).getByText(/^darunter 0\s%, darüber 100\s%$/)).toBeVisible();
+  await expect(tile).toContainText(/4,5\sbis\s6,5\smmol\/l/);
+  await expect(main(page).getByText(/^Bereich 4,5\sbis\s6,5\smmol\/l$/)).toHaveCount(2);
+  await page.screenshot({ path: test.info().outputPath('range-page.png') });
+
+  // Emptied it is the usual range again, also after a reload.
+  await page.goto('/more');
+  await expect(high).toHaveValue('6,5');
+  for (const field of [low, high]) {
+    await field.fill('');
+    await field.press('Enter');
+  }
+  await expect(low).toHaveValue('3,9');
+  await expect(high).toHaveValue('10,0');
+  await page.goto('/glucose');
+  await expect(tile).toContainText(/3,9\sbis\s10,0\smmol\/l/);
+  await expect(main(page).getByText(/^darunter 0\s%, darüber [1-9]\s%$/)).toBeVisible();
 });
 
 test('without access, without readings, with the first few', async ({ page }) => {

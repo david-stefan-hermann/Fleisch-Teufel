@@ -1,5 +1,5 @@
 import { dayTargetSchema, microTargetsSchema, settingsSchema, weightEntrySchema } from '@ft/shared';
-import { fmt0 } from '@/lib/format';
+import { fmt1 } from '@/lib/format';
 
 export interface Limits {
   min: number;
@@ -18,6 +18,8 @@ const limitsOf = (schema: { minValue: number | null; maxValue: number | null }):
 export const LIMITS = {
   heightCm: limitsOf(settingsSchema.shape.heightCm.unwrap()),
   targetWeightKg: limitsOf(settingsSchema.shape.targetWeightKg.unwrap()),
+  glucoseLowMmol: limitsOf(settingsSchema.shape.glucoseLowMmol.unwrap().unwrap()),
+  glucoseHighMmol: limitsOf(settingsSchema.shape.glucoseHighMmol.unwrap().unwrap()),
   /** A measured body weight (weight entry, onboarding). */
   weightKg: limitsOf(weightEntrySchema.shape.kg),
   kcal: limitsOf(dayTargetSchema.shape.kcal),
@@ -31,6 +33,6 @@ export const LIMITS = {
 /** The line under a field whose value is out of range ("Zwischen 50 und 272 cm"); null for a good or empty one. */
 export function rangeError(value: number | null, { min, max }: Limits, unit: string): string | null {
   return value !== null && (value < min || value > max)
-    ? `Zwischen ${fmt0(min)} und ${fmt0(max)} ${unit}`
+    ? `Zwischen ${fmt1(min)} und ${fmt1(max)} ${unit}`
     : null;
 }

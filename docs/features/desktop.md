@@ -141,10 +141,15 @@ pages are in `features/desktop/shared` and take `desk` as their first argument.
   - **The day** is the app's day (`dayStartHour`), so a meal after midnight stands in its day; the axis has the hours of
     the clock, also when the clocks change (`wallPoints`).
   - **Figures** (`readings.ts`, sources there): weighted by time, a reading stands until the next one, at most 20 minutes.
-    Time without values is empty and counts nowhere. Range 3.9 to 10.0 mmol/l, below and above it: Battelino et al.
-    2019, only from 70 % of the time measured on. "Streuung" (coefficient of variation) and "Langzeitwert geschätzt" (GMI,
+    Time without values is empty and counts nowhere. The shares in, below and above the range: only from 70 % of the time
+    measured on. "Streuung" (coefficient of variation) and "Langzeitwert geschätzt" (GMI,
     Bergenstal et al. 2018, may differ from the laboratory's HbA1c): from 14 days and 70 % on. The typical day needs 5 days
     with a value at that time (own limit, no source).
+  - **The range** is that of the settings (`useGlucoseRange`, `glucoseRangeOf`), each missing limit the default, 3.9 and 10.0
+    mmol/l (Battelino et al. 2019). An own range is the person's choice, without a source. Band, shares, texts, legend and the
+    height of the scale follow it. Readings are compared in whole mg/dl (`mmolToMgdl`), both limits included: the default is
+    exactly 70 to 180. Two limits without a range between them (two devices, an undo): the default counts. It is for showing
+    only: the bolus advice never reads it.
   - **Data** (`history.ts`): from the server, in memory only, asked again every minute; a year is loaded ahead, so the
     period changes without waiting. Without an answer the last state stays with its time, or the page says so.
   - The ⋯ of the page: access, the period as CSV, "Alle Werte löschen".
@@ -322,11 +327,14 @@ chosen one beside them; `areas.tsx` lists areas, cards and search words and sets
   seconds (`useJump`); in a narrow window `?at=` leads to the phone's page. A new settings page of the phone goes into
   `SETTINGS_TILES` and `AREAS`.
 - **The phone's pages** stand as `PhoneCard` in their cards; steps and glucose as several (`tiles`). Own cards: "Profil"
-  (sex, birth date), "Anrechnung" (what counts toward the goal, the ruler of the weight entry), "Zugang zu Einkaufslisten",
+  (sex, birth date), "Anrechnung" (what counts toward the goal, the ruler of the weight entry, with `features.bolus` the
+  range of the glucose page), "Zugang zu Einkaufslisten",
   "Aussehen am Desktop". The rest of the phone's profile stands on "Bedarf und Ziele".
 - **Everything applies at once**, with only its own fields written (`useSaveSetting`, `useDraft`): a card never writes back what
   another card, tab or device changed. A typed birth date is saved when the field is left, also by leaving the page,
-  a reload or a hidden tab; a date typed by half or impossible is not.
+  a reload or a hidden tab; a date typed by half or impossible is not. The limits of the glucose range (`GlucoseRangeFields`)
+  go the same way, one decimal: "Von" 3 to 7, "Bis" 5 to 15 mmol/l, "Von" below "Bis"; emptied it is the default (`null`).
+- **Search words** of a part only accounts with `features.bolus` have stand in `glucoseWords` of its card.
 - **An access to the shopping lists** is replaced in one step on the server (`replaces`); the new token stands in its card
   until the page is left. An access that is gone meanwhile is not replaced: the list is loaded anew with a short message.
 - While a new token is on the screen (shopping lists, steps, glucose), a narrow window keeps the desktop page

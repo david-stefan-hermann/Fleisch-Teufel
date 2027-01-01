@@ -17,7 +17,10 @@ export function findSettings(areas: readonly Area[], offers: Offers, query: stri
     const alone = area.cards.length === 1;
     const whole = !alone && has(area.label) ? [{ area, card: null, label: area.label }] : [];
     const cards = area.cards
-      .filter((c) => offered(c.key, offers) && has(`${c.label} ${c.words}`))
+      .filter(
+        (c) =>
+          offered(c.key, offers) && has(`${c.label} ${c.words} ${(offers.bolus && c.glucoseWords) || ''}`),
+      )
       .map((c) => ({ area, card: alone ? null : c.key, label: c.label }));
     return [...whole, ...cards];
   });

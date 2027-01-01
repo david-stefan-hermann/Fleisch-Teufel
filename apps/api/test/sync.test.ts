@@ -96,6 +96,8 @@ describe('sync', () => {
       dayStartHour: 3,
       waterPhases: [{ kind: 'creatine_load', start: '2026-12-05', days: 7, bufferDays: 3, offsetKg: 1.5 }],
       poses: ['Vorne', 'Rücken', 'Arme seitlich'],
+      glucoseLowMmol: 4.2,
+      glucoseHighMmol: 8.5,
       look: { 'app.theme': { v: 'dark', at: 5 }, 'desk.overview.hidden': { v: ['stats'], at: 6 } },
     };
     const goal = {
@@ -577,6 +579,8 @@ describe('sync', () => {
       dayStartHour: null,
       waterPhases: null,
       poses: null,
+      glucoseLowMmol: null,
+      glucoseHighMmol: null,
       // What the account chose stays, as a version 1 ms newer (`absorbLook`).
       look: { 'app.theme': { v: 'dark', at: 5 }, 'desk.overview.hidden': { v: ['stats'], at: 6 } },
       updatedAt: oldSettings.updatedAt + 1,
@@ -641,6 +645,43 @@ describe('sync', () => {
     ).toEqual([]);
     const { changes } = await pullAll(c);
     expect(changes.find((x) => x.table === 'settings')?.data.poses).toEqual([]);
+  });
+
+  it('refuses a limit of the glucose range out of its own', async () => {
+    const push = async (over: object) =>
+      (
+        await alice.post('/api/sync/push', {
+          records: [
+            {
+              table: 'settings',
+              data: {
+                ...{
+                  id: 'profile',
+                  updatedAt: 7,
+                  deleted: false,
+                  sex: null,
+                  birthDate: null,
+                  heightCm: null,
+                },
+                ...{
+                  activityLevel: 'light',
+                  targetWeightKg: null,
+                  weeklyRateKg: 0,
+                  mealNames: ['A', 'B', 'C', 'D'],
+                },
+                ...{ addExerciseCalories: true, onboardedAt: null, ...over },
+              },
+            },
+          ],
+        })
+      ).json;
+    for (const over of [
+      { glucoseLowMmol: 2.9 },
+      { glucoseLowMmol: 7.1 },
+      { glucoseHighMmol: 4.9 },
+      { glucoseHighMmol: 15.1 },
+    ])
+      expect((await push(over)).rejected, JSON.stringify(over)).toHaveLength(1);
   });
 
   it('no look makes a push of the settings fail', async () => {

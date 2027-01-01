@@ -13,7 +13,8 @@ import { fmt0, fmtDayDot } from '@/lib/format';
 import { useDesk } from '../data/deskData';
 import { mealNamesOf } from '../shared/mealNames';
 import type { MealCurve } from './meals';
-import { AFTER, BEFORE, RANGE_MMOL, topOf } from './readings';
+import { AFTER, BEFORE, topOf } from './readings';
+import { useGlucoseRange } from './useGlucoseRange';
 import { grams, LEGEND, mealColumns } from './words';
 
 const COLUMNS = mealColumns('name');
@@ -36,6 +37,7 @@ export function MealsView({
   onMeal: (m: MealCurve) => void;
 }) {
   const desk = useDesk();
+  const range = useGlucoseRange();
   const [stored, setName] = useStored<string>('glucose.meal', '');
   const [marked, setMarked] = useState<ReadonlySet<string>>(new Set());
   const [lit, setLit] = useState<string | null>(null);
@@ -80,7 +82,10 @@ export function MealsView({
       })),
     [shown],
   );
-  const top = topOf(shown.reduce((max, m) => m.points.reduce((a, p) => Math.max(a, p.mmol), max), 0));
+  const top = topOf(
+    shown.reduce((max, m) => m.points.reduce((a, p) => Math.max(a, p.mmol), max), 0),
+    range,
+  );
   const few = shown.length <= 3;
   const active = lit ?? (shown.some((m) => m.id === picked) ? picked : null);
   return (
@@ -106,7 +111,7 @@ export function MealsView({
             <GlucoseChart
               label="Blutzucker ab Beginn der Mahlzeit"
               curves={curves}
-              range={RANGE_MMOL}
+              range={range.mmol}
               top={top}
               from={-BEFORE}
               to={AFTER}
@@ -120,7 +125,7 @@ export function MealsView({
             />
             <ChartLegend
               layout="inline"
-              items={[{ ...LEGEND.curve, label: 'Eine Mahlzeit' }, LEGEND.range]}
+              items={[{ ...LEGEND.curve, label: 'Eine Mahlzeit' }, LEGEND.range(range)]}
             />
           </EmptyPlace>
         </DashBody>

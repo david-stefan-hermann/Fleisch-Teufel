@@ -14,15 +14,8 @@ import { useDesk } from '../data/deskData';
 import { Figures } from './Figures';
 import { askedAt, type Held } from './history';
 import { carbsOf, stripMeals } from './meals';
-import {
-  glucoseProfile,
-  glucoseStats,
-  RANGE_MMOL,
-  thinned,
-  topOf,
-  wallPoints,
-  type GlucoseDay,
-} from './readings';
+import { glucoseProfile, glucoseStats, thinned, topOf, wallPoints, type GlucoseDay } from './readings';
+import { useGlucoseRange } from './useGlucoseRange';
 import { LEGEND, mmol, share, wallClock, wallTicks } from './words';
 
 const PARTS = [
@@ -47,6 +40,7 @@ export function Overview({
   startHour: number;
   onDay: (date: ISODate) => void;
 }) {
+  const range = useGlucoseRange();
   const [part, setPart] = useStored<Part>('glucose.days', 'all');
   const [lit, setLit] = useState<string | null>(null);
   const days = useMemo(
@@ -81,8 +75,12 @@ export function Overview({
   const measured = days.filter((d) => d.readings.length).length;
   // For all days, so "Mo bis Fr" does not change the scale.
   const top = useMemo(
-    () => topOf(all.reduce((max, d) => d.readings.reduce((m, r) => Math.max(m, r.mmol), max), 0)),
-    [all],
+    () =>
+      topOf(
+        all.reduce((max, d) => d.readings.reduce((m, r) => Math.max(m, r.mmol), max), 0),
+        range,
+      ),
+    [all, range],
   );
   return (
     <>
@@ -107,7 +105,7 @@ export function Overview({
               label="Blutzucker nach Uhrzeit"
               curves={curves}
               band={profile}
-              range={RANGE_MMOL}
+              range={range.mmol}
               top={top}
               to={1440}
               ticks={wallTicks(startHour, 3)}
@@ -138,7 +136,7 @@ export function Overview({
                     ]
                   : []),
                 { ...LEGEND.curve, label: 'Einzelner Tag' },
-                LEGEND.range,
+                LEGEND.range(range),
               ]}
             />
           </EmptyPlace>
@@ -173,6 +171,7 @@ const DayByDay = memo(function DayByDay({
   onLit: (date: ISODate | null) => void;
 }) {
   const desk = useDesk();
+  const range = useGlucoseRange();
   const list = useRef<HTMLUListElement>(null);
   const [size, setSize] = useState<{ height: number; width: number } | null>(null);
   const count = days.length;
@@ -201,10 +200,10 @@ const DayByDay = memo(function DayByDay({
           points,
           meals,
           carbs: known === null ? '\u00a0' : `${fmt0(known)}\u00a0g KH`,
-          stats: glucoseStats([day], { now: askedAt(held), first: held.first }),
+          stats: glucoseStats([day], { now: askedAt(held), first: held.first }, range),
         };
       }),
-    [days, desk, held, startHour],
+    [days, desk, held, startHour, range],
   );
   return (
     <DashCard
@@ -238,7 +237,7 @@ const DayByDay = memo(function DayByDay({
                     <GlucoseStrip
                       points={points}
                       meals={meals}
-                      range={RANGE_MMOL}
+                      range={range.mmol}
                       top={top}
                       width={size.width}
                       height={size.height}
@@ -262,7 +261,7 @@ const DayByDay = memo(function DayByDay({
       <ChartLegend
         layout="inline"
         className="px-4 pt-2 pb-4"
-        items={[LEGEND.curve, LEGEND.range, LEGEND.carbs]}
+        items={[LEGEND.curve, LEGEND.range(range), LEGEND.carbs]}
       />
     </DashCard>
   );

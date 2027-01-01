@@ -98,7 +98,7 @@ export default defineConfig({
         .flatMap((p) => ['bolus', 'glucose-0', 'glucose-1'].map((a) => `${a}-${p}@example.com`))
         // e2e/desktop-glucose.spec.ts: one per test and try.
         .concat(
-          ['page', 'empty', 'offline', 'delete'].flatMap((t) =>
+          ['page', 'range', 'empty', 'offline', 'delete'].flatMap((t) =>
             [0, 1].map((n) => `desk-glucose-${t}-${n}@example.com`),
           ),
         )

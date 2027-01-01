@@ -142,6 +142,13 @@ export const settingsSchema = z.object({
    */
   poses: z.array(poseNameSchema).max(MAX_POSES).nullable().default(null),
   /**
+   * The range the glucose page shows and counts, mmol/l (null = its default, 3.9 and 10.0). Shown only: no dose and no
+   * advice ever reads it. That the lower one lies below the other is checked by the form, so the settings of another
+   * device are never refused.
+   */
+  glucoseLowMmol: z.number().min(3).max(7).nullable().default(null),
+  glucoseHighMmol: z.number().min(5).max(15).nullable().default(null),
+  /**
    * How the app looks on every device (null = nothing chosen yet), see `look.ts`. Never a reason to refuse the
    * settings: what cannot be kept of it is left out.
    */

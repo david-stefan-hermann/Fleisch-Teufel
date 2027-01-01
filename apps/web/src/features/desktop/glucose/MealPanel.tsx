@@ -9,7 +9,8 @@ import { KeyValueList, KeyValueRow } from '@/components/KeyValueList';
 import { Button } from '@/components/ui/button';
 import { fmt0, fmtGrams, fmtKcal, fmtTime, fmtWeekdayDot, NO_VALUE } from '@/lib/format';
 import { knownSum, type MealCurve } from './meals';
-import { AFTER, BEFORE, RANGE_MMOL, topOf } from './readings';
+import { AFTER, BEFORE, topOf } from './readings';
+import { useGlucoseRange } from './useGlucoseRange';
 import { withMmol } from './words';
 
 const TICKS = Array.from({ length: AFTER / 60 + 1 }, (_, i) => i * 60);
@@ -28,6 +29,7 @@ export function MealPanel({
   onDay?: () => void;
 }) {
   const navigate = useNavigate();
+  const range = useGlucoseRange();
   const curves = useMemo(
     () => [{ key: m.id, label: 'Blutzucker', points: m.points, look: 'main' as const }],
     [m.id, m.points],
@@ -56,8 +58,11 @@ export function MealPanel({
           <GlucoseChart
             label="Verlauf nach der Mahlzeit"
             curves={curves}
-            range={RANGE_MMOL}
-            top={topOf(m.points.reduce((max, p) => Math.max(max, p.mmol), 0))}
+            range={range.mmol}
+            top={topOf(
+              m.points.reduce((max, p) => Math.max(max, p.mmol), 0),
+              range,
+            )}
             from={-BEFORE}
             to={AFTER}
             ticks={TICKS}

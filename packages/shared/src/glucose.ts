@@ -29,6 +29,11 @@ export function mgdlToMmol(mgdl: number): number {
   return Math.round(mgdl * 0.555) / 10;
 }
 
+/** A limit in mmol/l as whole mg/dl, the way readings are kept, with the same factor: 3.9 is 70, 10.0 is 180. */
+export function mmolToMgdl(mmol: number): number {
+  return Math.round(mmol / 0.0555);
+}
+
 export interface GlucoseReading {
   /** When it was measured, epoch ms. */
   at: number;

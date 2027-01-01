@@ -21,6 +21,9 @@ test('areas and the search lead to their cards, back leads back', async ({ page 
   await open(page);
   await expect(area(page, 'Person')).toHaveAttribute('aria-current', 'true');
   await expect(card(page, 'names').getByText('Frühstück')).toBeVisible();
+  // Only with the page "Blutzucker", which this account does not have.
+  await expect(card(page, 'credit').getByText('Gewichtseingabe (Maßband)')).toBeVisible();
+  await expect(page.getByText('Zielbereich Blutzucker')).toHaveCount(0);
   await area(page, 'Konto').click();
   await expect(page).toHaveURL(/\/more\?at=account$/);
   await expect(page.getByRole('heading', { name: 'Angemeldete Geräte' })).toBeVisible();
