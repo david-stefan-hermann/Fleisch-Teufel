@@ -26,7 +26,8 @@ import { readDay, readMealChoice, type DiaryDayMeal, type MealChoice } from '@/d
 import { resolveFlowMeal } from '@/lib/logFlow';
 import { readDaySums } from '@/db/calendar';
 import { openPastDays } from '@/db/notes';
-import { DEFAULT_SETTINGS } from '@/db/settings';
+import type { UserDb } from '@/db/dexie';
+import { DEFAULT_SETTINGS, sameButLook } from '@/db/settings';
 import { nextDayStart, subscribeDayStart, today as todayOf } from '@/lib/day';
 import { daySuggestions, type MealSuggestions } from '@/db/suggestions';
 import { trainingHistory, type TrainingHistory } from '@/db/trainingSuggestions';
@@ -76,11 +77,23 @@ export function useToday(): ISODate {
   return d;
 }
 
-/** `undefined` while loading. */
+const lastSettings = new WeakMap<UserDb, Settings>();
+
+/**
+ * The settings, without the look of the app (`useAppearance` and `useStored` read that): a change of the look alone gives
+ * the same object again, so nobody calculates or mounts anew for it. Its `updatedAt` can then be behind the stored one;
+ * 0 still says that there is no record. `undefined` while loading.
+ */
 export function useSettings(): Settings | undefined {
   const db = useDb();
-  // A record stored by an older app version lacks the fields added since: they read as their defaults.
-  return useLiveQuery(async () => ({ ...DEFAULT_SETTINGS, ...(await db.settings.get(SETTINGS_ID)) }), [db]);
+  return useLiveQuery(async () => {
+    // A record stored by an older app version lacks the fields added since: they read as their defaults.
+    const now: Settings = { ...DEFAULT_SETTINGS, ...(await db.settings.get(SETTINGS_ID)), look: null };
+    const last = lastSettings.get(db);
+    if (last && last.updatedAt > 0 === now.updatedAt > 0 && sameButLook(last, now)) return last;
+    lastSettings.set(db, now);
+    return now;
+  }, [db]);
 }
 
 export function useGoals(): Goal[] | undefined {

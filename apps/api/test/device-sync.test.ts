@@ -13,6 +13,7 @@ import {
   uuidv7,
   type ExerciseEntry,
   type FoodEntry,
+  type Look,
   type ShoppingEntry,
 } from '@ft/shared';
 import { gt, sql } from 'drizzle-orm';
@@ -66,6 +67,7 @@ import { draftFromMeal, saveMealDraft } from '../../web/src/db/mealDraft';
 import { saveUserPortion } from '../../web/src/db/portions';
 import { updateSport } from '../../web/src/db/sports';
 import { draftFromTraining, saveTrainingDraft } from '../../web/src/db/trainingDraft';
+import { saveLook, saveSettings } from '../../web/src/db/settings';
 import { completeDays, reopenDays, saveDayNote } from '../../web/src/db/notes';
 import { runUndo } from '../../web/src/db/undo';
 import { weightChange, writeWeight } from '../../web/src/db/weights';
@@ -360,6 +362,132 @@ describe('device ↔ server sync', () => {
     expect(await undoChange(a.db, weightChange(second))).toBe(false);
     expect(await a.db.weightEntries.get(record.id)).toEqual(record);
     expect(await a.db.outbox.count()).toBe(0);
+  });
+
+  describe('the look of the app', () => {
+    let own: TestCtx;
+    beforeAll(async () => {
+      own = await createTestContext({ env: { ALLOW_REGISTRATION: 'true', REGISTER_RATE_LIMIT: '100' } });
+    });
+    afterAll(() => own.close());
+
+    /** Two devices of a new account that both have its settings. */
+    async function two(email: string) {
+      const client = await registeredClient(own, email);
+      const api = async (path: string, init?: RequestInit) => {
+        const headers = new Headers(init?.headers);
+        headers.set('cookie', client.cookie!);
+        return own.app.request(path, { ...init, headers });
+      };
+      const make = () => {
+        const db = new UserDb(`look-${uuidv7()}`);
+        return {
+          db,
+          engine: new SyncEngine(db, { fetch: api }),
+          look: async () => (await db.settings.get('profile'))?.look,
+        };
+      };
+      const [a, b] = [make(), make()];
+      return { a, b, client };
+    }
+    const theme = (v: string, at: number): Look => ({ 'app.theme': { v, at } });
+    const hidden = (at: number): Look => ({ 'desk.overview.hidden': { v: ['stats'], at } });
+
+    it('is never written before the first sync or without settings, and is written afterwards', async () => {
+      const { a, b } = await two('look-first@example.com');
+      await a.engine.sync();
+      expect(await saveLook(a.db, theme('dark', 100))).toBe(false);
+      expect(await a.db.settings.count()).toBe(0);
+      await saveSettings(a.db, { heightCm: 181 });
+      await a.engine.sync();
+      // A device that changed a setting before its first sync: the look waits all the same.
+      await saveSettings(b.db, { stepsMinimum: 500 });
+      expect(await saveLook(b.db, theme('dark', 100))).toBe(false);
+      await b.engine.sync();
+      expect(await saveLook(b.db, theme('dark', 100))).toBe(true);
+      await b.engine.sync();
+      await a.engine.sync();
+      expect(await a.look()).toEqual(theme('dark', 100));
+      a.db.close();
+      b.db.close();
+    });
+
+    it('two devices keep the choices of both, online and offline, and settle', async () => {
+      const { a, b } = await two('look-two@example.com');
+      await saveSettings(a.db, { heightCm: 181 });
+      await a.engine.sync();
+      await b.engine.sync();
+      await saveLook(a.db, theme('dark', 100));
+      await saveLook(b.db, hidden(90));
+      for (const d of [a, b, a, b]) await d.engine.sync();
+      const both = { ...theme('dark', 100), ...hidden(90) };
+      expect(await a.look()).toEqual(both);
+      expect(await b.db.settings.get('profile')).toEqual(await a.db.settings.get('profile'));
+      // Nothing is left to say: no ping-pong.
+      expect(await a.engine.sync()).toMatchObject({ pushed: 0, pulled: 0 });
+      expect(await b.engine.sync()).toMatchObject({ pushed: 0, pulled: 0 });
+      // The same choice again writes nothing.
+      expect(await saveLook(b.db, both)).toBe(true);
+      expect(await b.db.outbox.count()).toBe(0);
+      a.db.close();
+      b.db.close();
+    });
+
+    it('takes no unsent setting from an offline device, and loses nothing to one', async () => {
+      const { a, b } = await two('look-offline@example.com');
+      await saveSettings(a.db, { heightCm: 181 });
+      await a.engine.sync();
+      await b.engine.sync();
+      // b is offline and changes a setting first; the look of a is changed later and is there first.
+      await saveSettings(b.db, { heightCm: 190 });
+      await new Promise((r) => setTimeout(r, 5));
+      await saveLook(a.db, theme('dark', Date.now()));
+      await a.engine.sync();
+      await b.engine.sync();
+      await a.engine.sync();
+      for (const d of [a, b])
+        expect(await d.db.settings.get('profile')).toMatchObject({
+          heightCm: 190,
+          look: { 'app.theme': { v: 'dark' } },
+        });
+      a.db.close();
+      b.db.close();
+    });
+
+    it('stays when an older app version saves settings without the field', async () => {
+      const { a, b, client } = await two('look-old@example.com');
+      await saveSettings(a.db, { heightCm: 181 });
+      await a.engine.sync();
+      await saveLook(a.db, theme('dark', 100));
+      await a.engine.sync();
+      const { look: _, ...old } = (await a.db.settings.get('profile'))!;
+      const r = await client.post('/api/sync/push', {
+        records: [{ table: 'settings', data: { ...old, heightCm: 175, updatedAt: Date.now() + 1000 } }],
+      });
+      expect(r.json.rejected).toEqual([]);
+      await b.engine.sync();
+      await a.engine.sync();
+      expect(await b.db.settings.get('profile')).toMatchObject({ heightCm: 175, look: theme('dark', 100) });
+      expect(await a.db.settings.get('profile')).toEqual(await b.db.settings.get('profile'));
+      a.db.close();
+      b.db.close();
+    });
+
+    it('comes back with a backup, without beating later choices', async () => {
+      const { a } = await two('look-backup@example.com');
+      await a.engine.sync();
+      await saveSettings(a.db, { heightCm: 181 });
+      await saveLook(a.db, { ...theme('dark', 100), ...hidden(90) });
+      const backup = JSON.parse(JSON.stringify(await createBackup(a.db, 'test')));
+      await a.db.settings.clear();
+      expect(await restoreBackup(a.db, backup)).toMatchObject({ restored: 1, invalid: {} });
+      expect(await a.look()).toEqual({ ...theme('dark', 100), ...hidden(90) });
+      backup.settings[0].updatedAt += 5000;
+      await saveLook(a.db, theme('light', 200));
+      await restoreBackup(a.db, backup);
+      expect(await a.look()).toEqual({ ...theme('light', 200), ...hidden(90) });
+      a.db.close();
+    });
   });
 
   describe('two devices change the weight of one day', () => {

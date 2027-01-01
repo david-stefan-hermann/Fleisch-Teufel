@@ -1,0 +1,160 @@
+# Design system: desktop
+
+Part of the design system. Read [the core](../design-system.md) in full first; this file holds what a computer has in
+addition and what behaves differently there. Everything else comes unchanged from `apps/web/src/components`. Paths are
+relative to `apps/web/src` unless they start with `apps/` or `docs/`. When the desktop variant shows and how its pages
+are built: [`../features/desktop.md`](../features/desktop.md).
+
+A desktop page is assembled from these building blocks and those of the app. It never builds its own control. The
+blocks take data as props and never call `useDesk()`; a block that needs today takes `today` or reads `lib/day.ts`.
+They are in the gallery `/design`, in a section "Desktop" that only a computer shows (`features/design/DesktopGallery.tsx`,
+a chunk of its own), so the iPhone checks of the gallery never see them.
+
+## Rules
+
+- **Scope.** Every desktop rule in CSS is in `desktop.css` below `html[data-desktop]`. A seam in a shared component keeps
+  the phone's behaviour as its default.
+- **Density.** Buttons, fields and table rows are 36 px high (`--row-h`). Write `h-11`, `min-h-11`, `size-10` as
+  everywhere; `desktop.css` sets them down inside the frame, the navigation and windows. A phone page shown beside the
+  navigation or in a window (`data-phone`) keeps its 44 px. The 44 px tap rule does not hold for the mouse.
+- **Measures.** `--page-gap` 16 px (around the page and between cards), `--topbar-h` 64 px, `--page-fill` for a card
+  down to the lower edge, `--phone-w` 428 px for a phone page in a window (19 rem in the right area below 1280 px).
+  Never `min-h-[…rem]` or `h-[…rem]` on a page: a place that keeps its height is a `RowBox`.
+- **Figures.** The value of a tile is 20 px (`Stat`), also with `size="lg"`; the figure in the calorie ring is 18 % of
+  its diameter. `desktop.css` does this.
+- **Averages** are "Ø" with what they refer to: "Ø am Tag" (the header's period), "Ø 7 Tage" (moving), after a name
+  with a comma ("Kalorien, Ø am Tag"). The texts come from `components/desktop/words.ts`. Never "Mittel",
+  "Durchschnitt" or "im Schnitt".
+- **Verdicts** (in the goal, over, under) come from the same functions and limits as the phone (`@ft/shared`), never
+  from a limit of the page.
+- **Comparison** with the period before: what is compared with stands once on a page, in the header
+  (`PeriodControls`: "vorherigen 30 Tagen", one day "Vortag"). At a figure, in legend, tooltip and table only "davor
+  2.429". The change is never red or green. In columns the period before stands pale and wider behind the own bars,
+  which keep place, size and colour; it counts for the scale also while off.
+- **Buttons in a card** are as wide as their words and stand left.
+- **One heading per card**: the card's head names it, nothing below repeats it.
+- **A new name** is made in place (`NewName`), a rename too (`InlineName`); no window for a name.
+- **No camera**: nothing on a desktop page says "aufnehmen", "fotografieren" or "scannen".
+- **Nothing jumps**: what appears and disappears has its place from the start (`invisible`), and a tile stays as high
+  from one period to the next.
+- **A choice the person makes like a view** (period, view) is part of the browser history: `trailed()` in
+  `components/desktop/trail.ts` (`pick` a new entry, `step` paging stays one entry, `undo` the same click again goes
+  back). Never `useState` for it, never `history.pushState` on a page. How a page
+  looks (folded navigation, hidden cards, compare) is `useStored`: the same on all computers of the account, and it may change
+  from outside at any time. A new key gets its check in `KNOWN` (`packages/shared/src/look.ts`).
+- **Scroll places**: a box that scrolls in itself and keeps its place carries `data-keep-scroll="Name"`
+  (`keepScroll.ts`); `steadyScroll.ts` keeps the page from being pulled up when a period changes heights.
+- **Esc** goes through `useEscape` (`escape.ts`): menu, window, input in place, last the selection. No own `keydown`
+  listener for Esc.
+- **Firefox** is checked with every change.
+
+## Task → component
+
+### The frame of a page
+
+`DesktopPage` (`components/desktop/DesktopPage.tsx`): head with `title`, `period` (`'single'` without "Vergleichen")
+or `controls`, `actions`, search and "Eintragen" (`DesktopPageTools`, brought by the frame), below it the content, on
+the right `panel`. No click changes width or place of the content. Cards side by side: `DashGrid` (12 columns) with
+`DashCard span` and `DashBody` (`DashGrid.tsx`), cards of a row equally high. Never a grid of the page's own.
+
+### The navigation
+
+`SideNav`, `SideNavGroup`, `SideNavItem`, `SideNavStatus` (`SideNav.tsx`): used by the frame alone.
+
+### One period for the page
+
+`PeriodControls` (`PeriodControls.tsx`, through `DesktopPage period`): length (`RangeSwitch`), date (`HeadDate`) and
+"Vergleichen". The state is `PeriodProvider` / `usePeriod()` / `useDay()` (`period.tsx`), shared by all pages. Never a
+second period picker on a page.
+
+### A day, a week or a range in the header
+
+`HeadDate` (arrows, date button, "Heute"), used by `PeriodControls`, `DayNav` and `WeekNav` (`DayNav.tsx`). The button
+opens `DateMenu`: the app's `MonthGrid` with `DateField`; range: two clicks, day and week: one. In forms the date stays
+`DateField`.
+
+### The step of a chart
+
+`GrainSwitch` in a card's `action`: hour up to 14 days, day always, week from 14 days, month from 60 (`grain.ts`,
+which also builds the series; weeks and months are blocks counted back from the end, `blocks.ts`).
+
+### Something that opens at a button and is no menu
+
+`Popover`, `PopoverTrigger`, `PopoverContent`, `PopoverAnchor` (`Popover.tsx`), looks of the dropdown menu. Actions
+belong in a `HeadMenu`, forms in a `Dialog`.
+
+### A figure with its course
+
+`StatTile` (`StatTile.tsx`): value, change and value before, small chart; the whole tile opens its page. A goal with
+the way to it is one `GoalTile` over two columns, never state and goal of the same quantity in two tiles. The small
+chart alone is `Sparkline`.
+
+### Charts
+
+`TimeChart` (quantities over one time axis, one crosshair and tooltip), `ColumnChart` (per category), `CalendarHeatmap`
+with `HeatScale` (a field per day), `RankBars` (ranking), `ChartTooltip` (all series at one spot), `SwatchCheck` (what a
+chart shows, in the series' colour). Never an own SVG or own colours on a page. From 120 days on a day chart shows a
+line instead of columns (`HAIR_DAYS`).
+
+### A table
+
+`DataTable` (sort, choose, mark, swipe, subheadings, `steady`). With few rows in the period `withEarlier`
+(`earlier.tsx`) puts the rows before it below, grey; sums count the period alone. Never a `<table>` on a page.
+
+### Chosen and marked
+
+Two states, never a third, drawn by `desktop.css` through `pickState` (`pick.ts`): chosen (one, after a plain click:
+accent and 2 px frame), marked (several: accent, filled strip with a check, cards and photos in the corner). `usePick`:
+hold, Ctrl, Shift, Space, Ctrl A mark. What one does with them is `SelectionMenu` in the card's head: the count stands
+where the title is, nothing moves.
+
+### Details of an entry
+
+`DetailPanel` with `DetailBlock` (`DetailPanel.tsx`): with `onClose` a window (the app's `Dialog`), without it the
+fixed area on the right (`panelStays`). Never a third form.
+
+### Something new by its name, a rename in place
+
+`NewName` (button that becomes the field) and `InlineName` (the name becomes the field). Both confirm with Enter, the
+`FieldCheck` in the field, or a click beside; Esc cancels, empty changes nothing.
+
+### A place that keeps its height
+
+`RowBox` (`rows` times `--row-h`; `fill` takes the rest of the card and scrolls inside). A photo in a tile stands in a
+`PhotoStage`.
+
+### The screen of a phone page in a window
+
+`PhoneScreen` (`PhoneScreen.tsx`): the box a page of the phone app stands on inside `PhoneWindow`, as high as its
+content and scrolling in itself; `desktop.css` knows it by `data-phone`. With `enterSaves` Enter in a field presses the
+last button of the page's footer. Used by the frame alone.
+
+### A search with matches for the keyboard
+
+`PickList`: the focus stays in the field, arrows go through the matches. Only for "Suchen oder springen"; a filter over
+a list is `SearchField`.
+
+### Keys
+
+`Kbd`, with `MOD` for the command key of this computer.
+
+## Layers
+
+The frame opens these from anywhere (`useShell()`, `features/desktop/frame/shellContext.ts`); no page builds its own.
+
+- **Windows** stand beside the click, not in the middle (`components/desktop/nearClick.ts`, by itself for every
+  `DialogContent`): the upper left corner 12 px to the right, at its height, moved only as far as needed to stay on the
+  screen; with the keyboard beside the focused element. Every window is moved by its head, so every one has a
+  `DialogHeader` (or the head of the phone page in it), and is as high as its content. Never an own position.
+- **"Eintragen"** (`frame/LogMenu.tsx`), at the right of every head: the three tiles of the phone's add sheet
+  (`ActionTile`, same order). It opens on hover (after 80 ms, closes 300 ms after the mouse left), a click or `E` keeps
+  it open; `E` `G` `T` choose. Never an own button for weight or training in a head.
+- **A page of the phone app** over a desktop page is `PhoneWindow` (`frame/PhoneWindow.tsx`), a second router on the
+  app's own routes: its forms, their rules and their write functions, never rebuilt. It asks before unsaved changes are
+  lost, and the browser's back button goes back inside the window first.
+- **"Suchen oder springen"** (`frame/CommandPalette.tsx`, Ctrl K or `/`): pages, days, meals, foods and actions, on
+  `PickList`.
+- **Keys** are listed in the window of `?` (`frame/ShortcutsDialog.tsx`); a new key is added there and in
+  `frame/keys.ts`.
+- **Amount wheels** (`components/desktop/wheels.ts`): the mouse wheel scrolls the page until a wheel is clicked; then a
+  notch is a row, until a click elsewhere or Esc. With the button held a wheel always turns.

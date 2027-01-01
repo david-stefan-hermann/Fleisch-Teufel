@@ -51,6 +51,9 @@ export const SKIPPED_ROUTES: Record<string, string> = {
   '/login': 'signed out only: its own test in routes.spec.ts',
   '/design': 'the gallery, checked by design-system.spec.ts',
   '/progress/photos/upload': 'redirect to /progress/photos',
+  '/overview': 'only on a computer: on a phone a redirect to /',
+  '/analysis': 'only on a computer: on a phone a redirect to /reports',
+  '/weight': 'only on a computer: on a phone a redirect to /progress',
 };
 
 export const ROUTES: RouteCase[] = [

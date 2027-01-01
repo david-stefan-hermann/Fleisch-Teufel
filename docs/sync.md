@@ -144,6 +144,42 @@ holt sie nach dem Update nach.
 anderen Geräts nie abgelehnt wird). Ältere App-Versionen behalten das Feld, weil Pull und `saveSettings` den
 Datensatz ganz speichern.
 
+### Aussehen der App (`settings.look`)
+
+`settings.look` (jsonb, Migration `0034`, `null` = noch nichts gewählt) hält, wie die App auf allen Geräten des Kontos
+aussieht: `app.*` (alles aus „Aussehen“) und `desk.*` (die Wahlen der Desktop-Variante, `useStored`). Jede Wahl trägt ihre
+Zeit: `{ "app.theme": { "v": "dark", "at": 1798675200000 } }`. Alles dazu steht in `packages/shared/src/look.ts`.
+
+- **Zusammenführen je Wahl** (`mergeLook`, `absorbLook`): Egal welche Version der Einstellungen gewinnt, sie übernimmt vom
+  Verlierer jede spätere Wahl, als Version 1 ms neuer; der Server im `push`, das Gerät im Pull (`takeSettings`), die
+  JSON-Sicherung in `importRecord`. Zwei Computer, die Verschiedenes ändern, nehmen einander nichts weg, auch offline.
+- **Eine Wahl kostet keine Einstellung**: `saveLook` hebt `updatedAt` nur um 1 ms (`backfillRecord`). Eine ältere Änderung an
+  den Einstellungen, die ein anderes Gerät noch nicht hochgeladen hat, gewinnt also weiterhin, und das Aussehen bleibt trotzdem.
+- **Nie ohne Einstellungen**: Ohne Datensatz oder vor dem ersten erfolgreichen Sync (`kv` `sync.lastSyncAt`) schreibt
+  `saveLook` nichts. Die Wahl gilt so lange auf dem Gerät und wartet mit ihrer Zeit in `localStorage` (`ft.look.<Konto>`).
+- **Lesen und Schreiben im Browser** (`apps/web/src/lib/lookSync.ts`): `localStorage` ist die schnelle Kopie (vor dem ersten
+  Bild, offline, Anmeldeseite). Mehrere schnelle Wahlen werden ein Schreibvorgang (0,5 s, sofort beim Ausblenden der Seite).
+  Was der Datensatz bringt, geht in die Kopie und nie zurück.
+- **Übernahme des Vorhandenen**: Fehlt ein Teil im Feld, gibt ein Gerät ab, was es davon hat, wenn es von den Standards
+  abweicht: `app.*` als Ganzes, `desk.*` je Wahl. Als Zeit steht dann 2 (Handy) oder 1 (Computer): das Aussehen des Handys
+  gewinnt gegen das eines Computers, jede echte Wahl gegen beide.
+  Solange ein Gerät etwas abzugeben hat, wartet es auf einen Sync dieser Sitzung und nimmt bis dahin auch nichts an: Was das
+  Konto dann schon hat, gilt. Fehlt danach einzelnes aus `app.*` im Datensatz, gilt der Standard. Geben zwei gleichartige
+  Geräte im selben Augenblick zum ersten Mal ab, entscheidet je Wahl der Gleichstand; alle Geräte zeigen dasselbe.
+- **Eine Liste ist eine Wahl**: Legen zwei Computer offline je eine Ansicht der Analyse an, gilt die spätere Liste.
+- **Unbekanntes und Kaputtes**: Das Feld lässt nie eine Einstellung scheitern. `tidyLook` lässt weg, was keine Form hat, was
+  PostgreSQL nicht speichert (NUL, halbe Emojis) und was über den Grenzen liegt (64 Wahlen, 24 000 Zeichen je Wahl, 64 000
+  zusammen; das Formular lässt höchstens 50 Ansichten mit Namen bis 40 Zeichen zu). Unbekannte Wahlen und Werte einer
+  neueren Version bleiben im Datensatz; nur beim Lesen gilt der Standard (`fitsLook`).
+
+**Unbekannte Felder der Einstellungen allgemein**: Der Pull speichert den Datensatz, wie er kommt (Zod prüft nur), und
+`saveSettings` schreibt über den gespeicherten; ein Gerät mit älterer App behält also Felder, die es nicht kennt. Der Server
+dagegen speichert nur, was sein Schema kennt: Zod entfernt unbekannte Felder still. Deshalb muss der Server vor den Geräten
+neu sein (er liefert die App aus, das ist immer so). Speichert ein Gerät, das einen Datensatz von **vor** dem Feld hält, fehlt
+das Feld im Push und wird `null`; nur `look` ist davor geschützt, weil der Server es zusammenführt. Nach einem Zurückrollen des
+Servers behält das Gerät sein `look` (ein Pull ohne das Feld ändert es nicht); was in dieser Zeit gewählt wurde,
+kommt nach dem nächsten Vorrollen mit der nächsten Änderung an den Einstellungen oder am Aussehen zu den anderen Geräten.
+
 **Der Server schreibt selbst**, immer über `serverWrite` (`apps/api/src/sync/serverWrite.ts`: eine Transaktion unter der Sperre des Kontos, `nextVersion` über der gespeicherten Version, `push`, Unverändertes nicht): die Einkaufslisten-Schnittstelle für andere Programme ([`features/shopping-api.md`](features/shopping-api.md), [`features/shopping-mcp.md`](features/shopping-mcp.md)) und der Schritte-Import. Der Schritte-Import (`POST /api/steps/import`, iOS-Kurzbefehl mit eigenem Zugang, oder `POST /api/steps/health-connect`, HC Webhook auf Android)
 legt je Tag einen Trainingseintrag mit der festen ID `s:<Datum>` an und aktualisiert ihn. Er schreibt über
 dasselbe `push` wie ein Gerät, in einer Transaktion unter der Sperre des Nutzers und mit
@@ -440,7 +476,9 @@ Die Hauswartung löscht Bilder, die 30 Tage nach dem Hochladen kein Foto mit `pu
   `SyncEngine` gegen die echte API und PostgreSQL (Konflikte, Löschungen, Offline-Phase, 401, abgelehnte Datensätze,
   App-Update nach übersprungenen Änderungen, JSON-Wiederherstellung gegen neuere Serverdaten, Neu-Hochladen nach einem Server-Restore,
   zwei Geräte übernehmen das Foto einer alten Gruppe und eines alten Pakets, geleerte Listen kommen auf beiden zurück,
-  jede Zeile der Tabelle „Gleichzeitige Änderungen“ der Einkaufslisten, zwei Geräte ändern das Gewicht eines Tages)
+  jede Zeile der Tabelle „Gleichzeitige Änderungen“ der Einkaufslisten, zwei Geräte ändern das Gewicht eines Tages, das Aussehen auf zwei Geräten)
+- `packages/shared/test/look.test.ts`, `apps/web/test/look-sync.test.tsx`, `apps/web/e2e/desktop-look-sync.spec.ts`: das
+  Aussehen auf mehreren Geräten
 - `apps/api/test/shopping-migration.test.ts` und `apps/web/test/shopping.test.ts`: die Umstellung auf die Einkaufslisten
   (PostgreSQL und Dexie) auf einem Stand mit Daten der Version davor
 - `apps/web/test/sync-engine.test.ts`: wann die `SyncEngine` von selbst hochlädt (Änderungen während eines Laufs,

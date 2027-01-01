@@ -36,12 +36,12 @@ export function syncLabel(s: SyncState): string {
 export const MIN_SPIN_MS = 1000;
 
 /**
- * The cloud in a page header: the sync state as an icon, a tap syncs now. A tap always shows the
+ * The sync state as it is shown (words, icon, warning) and `syncNow` for a tap on it. A tap always shows the
  * loading animation for at least `MIN_SPIN_MS`, so it visibly did something even when the sync
  * takes no time or the device is offline (then only the animation, no message). Syncs the app
  * starts by itself show the animation only while they run.
  */
-export function SyncIndicator() {
+export function useSyncView() {
   const { sync } = useSession();
   const s = useSyncState();
   const [tapped, setTapped] = useState(false);
@@ -64,6 +64,12 @@ export function SyncIndicator() {
   const warn = s.status === 'error' || s.status === 'unauthorized' || (s.status === 'idle' && s.rejected > 0);
   const Icon =
     s.status === 'offline' ? IconNotSynced : warn ? IconWarning : s.pending ? IconRefresh : IconSynced;
+  return { label, spinning, warn: !spinning && warn, Icon, syncNow };
+}
+
+/** The cloud in a page header: the sync state as an icon, a tap syncs now. */
+export function SyncIndicator() {
+  const { label, spinning, warn, Icon, syncNow } = useSyncView();
   return (
     <>
       <Button
@@ -74,13 +80,13 @@ export function SyncIndicator() {
         // A state beside the head menu, never inside it (plan 2026-12-koepfe-ein-menue H1).
         data-head-indicator=""
         onClick={syncNow}
-        className={!spinning && warn ? 'text-warn-text' : 'text-muted-foreground'}
+        className={warn ? 'text-warn-text' : 'text-muted-foreground'}
       >
         {spinning ? <Spinner size={6} /> : <Icon className="size-6" aria-hidden />}
       </Button>
       {/* Always mounted, so a change is read; only errors and refusals, never each sync. */}
       <span role="status" className="sr-only">
-        {!spinning && warn ? label : ''}
+        {warn ? label : ''}
       </span>
     </>
   );

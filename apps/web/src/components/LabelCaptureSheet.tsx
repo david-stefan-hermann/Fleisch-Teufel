@@ -1,3 +1,4 @@
+import { useHasCamera } from '@/hooks/useHasCamera';
 import { MAX_LABEL_PHOTOS, type AiLabelResult } from '@ft/shared';
 import { IconCheck } from '@/components/icons';
 import { useCallback, useRef, useState } from 'react';
@@ -40,6 +41,7 @@ export function LabelCaptureSheet({
   onResult: (label: AiLabelResult, localBarcode: string | null) => void;
   onClose: () => void;
 }) {
+  const hasCamera = useHasCamera();
   const request = useRef<AbortController | null>(null);
   /** Valid codes seen by the live scanner or found in a photo (by shot id, 0 = live). */
   const [codes, setCodes] = useState<ReadonlyMap<number, string>>(() => new Map());
@@ -93,7 +95,7 @@ export function LabelCaptureSheet({
 
   return (
     <PhotoCaptureSheet
-      title="Etikett fotografieren"
+      title={hasCamera ? 'Etikett fotografieren' : 'Etikett aus Mediathek'}
       max={MAX_LABEL_PHOTOS}
       preset={IMAGE_PRESETS.label}
       busy={busy}

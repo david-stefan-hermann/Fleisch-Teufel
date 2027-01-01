@@ -15,7 +15,7 @@ const stripLinks = (page: Page) =>
     .getByRole('link');
 const isoDay = appDay;
 
-test('Mehr → Aussehen: app theme and icon variant, kept per device', async ({ page }) => {
+test('Mehr → Aussehen: app theme and icon variant, kept after a reload', async ({ page }) => {
   await page.context().addInitScript(() => localStorage.setItem('ft.installHintDismissed', '1'));
   await page.emulateMedia({ colorScheme: 'light' });
   await page.goto('/login');
@@ -125,7 +125,7 @@ test('devil pattern: behind every page, strong on the login, none while the came
   await expect(page.locator('.page-pattern')).toHaveCount(0);
 });
 
-test('devil icons on "Mehr": on by default, the switch turns them off for this device', async ({ page }) => {
+test('devil icons on "Mehr": on by default, the switch turns them off', async ({ page }) => {
   await register(page);
   await page.goto('/more');
   const look = page.getByRole('link', { name: /Aussehen/ });
@@ -191,7 +191,9 @@ test('week strip "Letzte Tage": today second from the right, arrows move a week,
   await expect(links.last()).toHaveAccessibleName(/^Sonntag/);
 });
 
-test('week strip looks: "Ring mit Bogen" by default, six to choose, kept per device', async ({ page }) => {
+test('week strip looks: "Ring mit Bogen" by default, six to choose, kept after a reload', async ({
+  page,
+}) => {
   await register(page);
   await page.goto('/');
   await expect(page.locator('ol[data-marks]')).toHaveAttribute('data-marks', 'ringArc');

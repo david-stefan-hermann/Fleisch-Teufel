@@ -107,7 +107,7 @@ export const PHASE_LEGEND: LegendEntry = {
 };
 
 /** Whether a change of the trend goes the way of the goal (losing or gaining); maintaining has no direction. */
-export function towardsGoal(change: number, data: VerlaufData): boolean {
+export function towardsGoal(change: number, data: Pick<VerlaufData, 'settings'>): boolean {
   const kind = goalKindOf(data.settings);
   return kind === 'lose' ? change < 0 : kind === 'maintain' ? false : change > 0;
 }

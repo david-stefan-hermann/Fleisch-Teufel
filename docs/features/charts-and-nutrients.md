@@ -96,3 +96,9 @@ Paths are relative to `apps/web/src`. Which component to use for a chart or a nu
 - Grey regions behind the series (creatine phases): `Chart regions` ([`creatine.md`](creatine.md)).
 - The forecast chart and the history chart are own SVGs ([`forecasts.md`](forecasts.md),
   [`progress-photos.md`](progress-photos.md)); their controls are `ChartSlider`, `ChartMark`, `ChartButton`.
+
+## Desktop
+
+The desktop pages draw their own charts (`components/desktop`, with pointer, comparison and step) with the same
+colours, verdicts and limits; the phone's charts are unchanged ([`desktop.md`](desktop.md),
+[`../design-system/desktop.md`](../design-system/desktop.md)).

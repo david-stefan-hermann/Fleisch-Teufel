@@ -1,3 +1,4 @@
+import { useHasCamera } from '@/hooks/useHasCamera';
 import {
   get,
   isBaseUnit,
@@ -11,7 +12,15 @@ import {
 } from '@ft/shared';
 import { Link, useNavigate, useRouter, useSearch } from '@tanstack/react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { IconAdd, IconBarcode, IconCamera, IconCheck, IconOffline, IconOnline } from '@/components/icons';
+import {
+  IconAdd,
+  IconBarcode,
+  IconCamera,
+  IconCheck,
+  IconLibrary,
+  IconOffline,
+  IconOnline,
+} from '@/components/icons';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { notify } from '@/lib/notify';
 import { notifyLogged } from '@/lib/notifyLogged';
@@ -93,6 +102,7 @@ const NEW_MEAL = 'new-meal';
 const MEALS_OPEN_KEY = 'ft:addfood:mealsOpen';
 
 export function AddFoodPage() {
+  const hasCamera = useHasCamera();
   const search = useSearch({ from: '/authed/add' });
   const navigate = useNavigate({ from: '/add' });
   const db = useDb();
@@ -464,7 +474,7 @@ export function AddFoodPage() {
         <div className="mb-4 grid grid-cols-[repeat(auto-fit,minmax(10.4rem,1fr))] gap-2" data-add-ways="">
           <Button variant="outline" size="lg" asChild>
             <Link to="/scan" search={linkSearch}>
-              <IconBarcode aria-hidden /> Barcode scannen
+              <IconBarcode aria-hidden /> {hasCamera ? 'Barcode scannen' : 'Barcode eingeben'}
             </Link>
           </Button>
           {ai !== 'off' && !forRow && (
@@ -472,13 +482,18 @@ export function AddFoodPage() {
               variant="outline"
               size="lg"
               disabled={ai !== 'on'}
-              aria-label={ai === 'offline' ? 'Foto aufnehmen (nur online)' : undefined}
+              aria-label={
+                ai === 'offline'
+                  ? `${hasCamera ? 'Foto aufnehmen' : 'Aus Mediathek'} (nur online)`
+                  : undefined
+              }
               onClick={() => {
                 warmUpCamera();
                 setPhotoOpen(true);
               }}
             >
-              <IconCamera aria-hidden /> Foto aufnehmen
+              {hasCamera ? <IconCamera aria-hidden /> : <IconLibrary aria-hidden />}
+              {hasCamera ? 'Foto aufnehmen' : 'Aus Mediathek'}
             </Button>
           )}
         </div>

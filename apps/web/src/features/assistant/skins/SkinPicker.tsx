@@ -1,6 +1,6 @@
 /**
  * Mehr → Aussehen, section "Assistent": whether the floating button shows (the add sheet always has
- * it), its size and its figure (standard, the built-in ones, uploaded packs). The choice is per device.
+ * it), its size and its figure (standard, the built-in ones, uploaded packs). The choice goes to every device.
  */
 import { SwitchRow } from '@/components/tappable';
 import { IconAdd } from '@/components/icons';

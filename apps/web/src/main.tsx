@@ -7,12 +7,14 @@ import { captureInstallPrompt, registerServiceWorker, requestPersistentStorage }
 import { router } from './app/router';
 import { SessionProvider } from './app/session';
 import { signalAppMounted } from './app/startSignal';
+import { startDesktop } from './hooks/useDesktop';
 import { startAppearance } from './lib/appearance';
 import { installErrorLog } from './lib/errorLog';
 import { TOASTER_PROPS } from './lib/notify';
 
 installErrorLog();
 startAppearance();
+startDesktop();
 captureInstallPrompt();
 registerServiceWorker();
 void requestPersistentStorage();

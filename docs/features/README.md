@@ -31,6 +31,7 @@ Paths in these files are relative to `apps/web/src` unless they start with `apps
 | [`charts-and-nutrients.md`](charts-and-nutrients.md)       | Charts, the calorie ring, excess colours, nutrient display                                                |
 | [`appearance.md`](appearance.md)                           | Theme, logo, app icon, diary looks, devil drawings, page pattern                                          |
 | [`app-shell.md`](app-shell.md)                             | Start guard, banners, sync cloud, route errors, zoom                                                      |
+| [`desktop.md`](desktop.md)                                 | The desktop variant: frame, overview, analysis, weight                                                    |
 | [`account-and-data.md`](account-and-data.md)               | "Daten & Sync", backup, error log, account page, trash                                                    |
 | [`server.md`](server.md)                                   | Login limits, housekeeping, push reminder                                                                 |
 

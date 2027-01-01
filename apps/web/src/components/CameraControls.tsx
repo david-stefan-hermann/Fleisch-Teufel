@@ -3,6 +3,7 @@ import { CAM_ERRORS, type ScannerError } from '@/components/BarcodeScanner';
 import { ActionTile } from '@/components/ActionTile';
 import { Callout } from '@/components/Callout';
 import { IconCamera, IconLibrary } from '@/components/icons';
+import { useHasCamera } from '@/hooks/useHasCamera';
 
 /**
  * The bar at the bottom of a camera picture: the library button left (`Button variant="on-photo"
@@ -47,13 +48,17 @@ export function CameraUnavailable({
   disabled?: boolean;
   children?: ReactNode;
 }) {
+  const hasCamera = useHasCamera();
   return (
     <div data-ai-avoid className="grid content-start gap-4">
-      <Callout tone="warn" role="alert">
-        {CAM_ERRORS[error]}
-      </Callout>
-      <div className="grid grid-cols-2 gap-3">
-        {onCameraApp && (
+      {/* Nobody expects a camera at a computer: there the library stands alone. */}
+      {hasCamera && (
+        <Callout tone="warn" role="alert">
+          {CAM_ERRORS[error]}
+        </Callout>
+      )}
+      <div className={hasCamera ? 'grid grid-cols-2 gap-3' : 'grid gap-3'}>
+        {hasCamera && onCameraApp && (
           <ActionTile
             icon={<IconCamera aria-hidden />}
             label="Foto aufnehmen"
@@ -64,6 +69,7 @@ export function CameraUnavailable({
         <ActionTile
           icon={<IconLibrary aria-hidden />}
           label="Aus Mediathek"
+          orientation={hasCamera ? 'vertical' : 'horizontal'}
           disabled={disabled}
           onClick={onLibrary}
         />

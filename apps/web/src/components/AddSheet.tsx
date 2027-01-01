@@ -1,4 +1,3 @@
-import { addDays } from '@ft/shared';
 import { useNavigate, useRouter, useSearch } from '@tanstack/react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { IconTraining, IconWeight } from '@/components/icons';
@@ -21,7 +20,7 @@ import { useSkin } from '@/features/assistant/skins/useSkin';
 import { ASSISTANT_SCALE, useAppearance, type AssistantSize } from '@/lib/appearance';
 import { dayStartHour, today as todayOf } from '@/lib/day';
 import { rememberLogStart } from '@/lib/logFlow';
-import { readNextMeal } from '@/db/diaryMeals';
+import { readLogBasis } from '@/db/logBasis';
 import { logTargetFor } from '@/lib/meals';
 import { ActionTile } from '@/components/ActionTile';
 import { warmUpCamera } from './cameraWarmup';
@@ -78,22 +77,9 @@ function AddSheet({
   const todayNow = useToday();
   const db = useDb();
   const shownDay = target.date ?? search.date ?? todayNow;
-  // What was logged last (today, yesterday for the minutes after midnight, and the day on the screen),
-  // which photos still wait in a meal and what a new meal of that day would be: read while the sheet
-  // is open, used when a tile is tapped.
+  // Read while the sheet is open, used when a tile is tapped.
   const recent = useLiveQuery(
-    async () =>
-      open
-        ? {
-            entries: await db.foodEntries
-              .where('date')
-              .anyOf([...new Set([addDays(todayNow, -1), todayNow, shownDay])])
-              .filter((e) => !e.deleted)
-              .toArray(),
-            pending: await db.aiQueue.filter((i) => !i.result).toArray(),
-            next: await readNextMeal(db, shownDay),
-          }
-        : null,
+    async () => (open ? readLogBasis(db, shownDay, todayNow) : null),
     [db, open, todayNow, shownDay],
   );
   /** Day and meal of the tap (the clock is read then, not while rendering). */

@@ -65,6 +65,7 @@ the whole system reads all.
 | Empty states, notes, banners, toasts, missing records, footnotes, conflicts, skeletons, spinners, the analysis overlay                                                 | [`design-system/messages-and-loading.md`](design-system/messages-and-loading.md) |
 | Rows of figures, label and value pairs, nutrients, charts and their controls, the calorie ring                                                                         | [`design-system/figures-and-charts.md`](design-system/figures-and-charts.md)     |
 | Text sizes, radii, colours, photo colours, shadows, icon sizes, spacing values                                                                                         | [`design-system/tokens-and-spacing.md`](design-system/tokens-and-spacing.md)     |
+| A page or building block of the desktop variant (a computer with a wide window)                                                                                        | [`design-system/desktop.md`](design-system/desktop.md)                           |
 | `eslint.config.js`, a design system test, the gallery `/design`, a lint message or a check that fails                                                                  | [`design-system/checks.md`](design-system/checks.md)                             |
 
 ## Task → component
@@ -239,6 +240,25 @@ the area file named above each group.
 - The controls of an own SVG chart: `ChartSlider`, `ChartMark`, `ChartButton`
 - The day's calories against the budget (diary): `CalorieRing`
 
+### Desktop variant: [`design-system/desktop.md`](design-system/desktop.md)
+
+- A desktop page and its grid: `DesktopPage`, `DesktopPageTools`, `DashGrid`, `DashCard`, `DashBody`
+- The navigation on the left (the frame only): `SideNav`, `SideNavGroup`, `SideNavItem`, `SideNavStatus`
+- One period, day or week in the page head: `PeriodProvider`, `PeriodControls`, `HeadDate`, `DateMenu`, `DayNav`,
+  `WeekNav`
+- Hour, day, week or month in a chart: `GrainSwitch`
+- A surface at a button that is no menu: `Popover`, `PopoverTrigger`, `PopoverContent`, `PopoverAnchor`
+- A figure with its course, the way to a goal: `StatTile`, `GoalTile`, `Sparkline`
+- Charts: `TimeChart`, `ColumnChart`, `CalendarHeatmap`, `HeatScale`, `RankBars`, `ChartTooltip`, `SwatchCheck`
+- A table with columns: `DataTable`
+- A selection's menu in a card head: `SelectionMenu`
+- Details of an entry: `DetailPanel`, `DetailBlock`
+- A new name or a rename in place: `NewName`, `InlineName`, `FieldCheck`
+- A place that keeps its height, a photo in a tile: `RowBox`, `PhotoStage`
+- The screen of a phone page in a window (`PhoneWindow` only): `PhoneScreen`
+- A search with matches for the keyboard: `PickList`
+- A key: `Kbd`
+
 ## Rules code cannot check
 
 - **Primary action**: in `Page footer` (`Button size="lg"`), also "Neues …" on a list page without the tab bar
@@ -324,7 +344,7 @@ the area file named above each group.
 - Tap targets at least 44 px, type in input fields never below 16 px.
 - **Nothing is marked**: one rule on `body` in `index.css` turns text selection and the long press menu of iOS off,
   so a tap on a button or a row never marks text. On: `input`, `textarea`, `contenteditable`, and a value that is
-  copied into another app, which takes `select-all` (`CopyField`, `InlineCode`, the app address of `AppBanners`); a
+  copied into another app, which takes `select-all` (`CopyField`, `InlineCode`); a
   page needs no `select-none` of its own and writes no other rule (`test/no-select.test.ts`, `e2e/no-select.spec.ts`).
 - **No scrollbars**: no scrolling box draws a bar (the page, dialogs, menus, select lists, the sideways rows); one
   rule in the base layer of `index.css` (`*` with `scrollbar-width: none`; never `::-webkit-scrollbar`, which gives

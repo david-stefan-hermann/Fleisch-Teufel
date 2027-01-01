@@ -1,0 +1,113 @@
+import type { ISODate } from '@ft/shared';
+import { createMemoryHistory, createRouter, type RouterHistory } from '@tanstack/react-router';
+import { useSyncExternalStore } from 'react';
+import { router as app } from '@/app/router';
+import type { UserDb } from '@/db/dexie';
+import { readLogBasis } from '@/db/logBasis';
+import { dayStartHour, today as todayOf } from '@/lib/day';
+import { logTargetFor } from '@/lib/meals';
+import type { PhoneTarget } from './shellContext';
+
+/** Day and meal for "Eintragen" from the day that shows, by the rule of the phone's add sheet. */
+export async function logSearch(db: UserDb, shownDate: ISODate) {
+  const now = Date.now();
+  const today = todayOf(new Date(now));
+  const { entries, pending, next } = await readLogBasis(db, shownDate, today);
+  return logTargetFor({
+    shownDate,
+    today,
+    now,
+    entries,
+    pending,
+    newMealSlot: next.slot,
+    dayStartHour: dayStartHour(),
+  });
+}
+
+/** "Essen eintragen" as on the phone; with a query the search right away. */
+export async function logTarget(db: UserDb, shownDate: ISODate, query?: string): Promise<PhoneTarget> {
+  const search = await logSearch(db, shownDate);
+  return query ? { to: '/add', search: { ...search, q: query } } : { to: '/photo', search };
+}
+
+/**
+ * The history of a window: in memory, `/` below the page it opened with. Going back asks about unsaved changes as well: a
+ * memory history asks only before `push` and `replace`, a browser's also after the back button.
+ */
+function phoneHistory(href: string) {
+  const entries = ['/', href];
+  const history: RouterHistory = createMemoryHistory({ initialEntries: entries, initialIndex: 1 });
+  const index = () => history.location.state.__TSR_index;
+  const go = history.go;
+  /** A question is on the screen: a second Esc or "back" does not ask it again. */
+  let asking = false;
+  const leave = async (delta: number, action: 'GO' | 'BACK') => {
+    const to = Math.min(entries.length - 1, Math.max(0, index() + delta));
+    if (asking || to === index()) return;
+    const [pathname = '/', search] = entries[to]!.split('?');
+    const nextLocation = {
+      href: entries[to]!,
+      pathname,
+      search: search ? `?${search}` : '',
+      hash: '',
+      state: { key: '', __TSR_key: '', __TSR_index: to },
+    };
+    asking = true;
+    try {
+      for (const b of history._getBlockers())
+        if (await b.blockerFn({ currentLocation: history.location, nextLocation, action })) return;
+    } finally {
+      asking = false;
+    }
+    go(to - index(), { ignoreBlocker: true });
+  };
+  history.go = (n) => void leave(n, 'GO');
+  history.back = () => void leave(-1, 'BACK');
+  return { history, leave, index };
+}
+
+/**
+ * A page of the phone's app over a desktop page: a second router on the app's own routes. `/`, on the phone the diary every
+ * flow ends in, means "closed" here (`AuthedLayout`).
+ */
+export function createPhone(target: PhoneTarget) {
+  const { history, leave, index } = phoneHistory(app.buildLocation(target as never).href);
+  const router = createRouter({
+    routeTree: app.routeTree,
+    history,
+    // Else every router scrolls the whole browser window to its top when a page shows.
+    scrollRestoration: () => false,
+    defaultPreload: false,
+    defaultNotFoundComponent: app.options.defaultNotFoundComponent,
+    defaultErrorComponent: app.options.defaultErrorComponent,
+  });
+  // The router names itself to the browser's developer tools; that place belongs to the app's.
+  (self as { __TSR_ROUTER__?: unknown }).__TSR_ROUTER__ = app;
+  return {
+    router,
+    index,
+    /** Closes everything; unsaved changes are asked about. Settled once that is decided. */
+    close: () => handOver(() => leave(-index(), 'GO')),
+    /** One page back; from the first one it closes. */
+    back: () => handOver(() => leave(-1, 'BACK')),
+    path: () => history.location.pathname,
+    closed: () => history.location.pathname === '/',
+    subscribe: (f: () => void) => history.subscribe(f),
+  };
+}
+/**
+ * A field hands over what was typed when it loses the focus. Esc, the browser's back button and a click beside the window
+ * leave it there, so it is taken away first, or the page would not know that there is something to ask about.
+ */
+function handOver(run: () => Promise<void>): Promise<void> {
+  const field = document.activeElement;
+  if (!(field instanceof HTMLElement && field.matches('[data-phone-scroll] :is(input, textarea)')))
+    return run();
+  field.blur();
+  return new Promise((done) => setTimeout(() => void run().then(done), 0));
+}
+
+export type Phone = ReturnType<typeof createPhone>;
+
+/** The path of the page that shows, live. */
+export const usePhonePath = (phone: Phone) => useSyncExternalStore(phone.subscribe, phone.path);

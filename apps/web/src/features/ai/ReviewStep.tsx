@@ -1,3 +1,4 @@
+import { useHasCamera } from '@/hooks/useHasCamera';
 import { Callout } from '@/components/Callout';
 import {
   computeItem,
@@ -13,7 +14,7 @@ import {
 } from '@ft/shared';
 import { useNavigate, useRouter } from '@tanstack/react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { IconAdd, IconAi, IconCamera, IconEdit } from '@/components/icons';
+import { IconAdd, IconAi, IconCamera, IconEdit, IconLibrary } from '@/components/icons';
 import { useState } from 'react';
 import { notify } from '@/lib/notify';
 import { notifySaved } from '@/lib/notifyChanged';
@@ -104,6 +105,7 @@ export function ResultEditor({
   busy: boolean;
   onClose: () => void;
 }) {
+  const hasCamera = useHasCamera();
   const db = useDb();
   const navigate = useNavigate();
   const router = useRouter();
@@ -431,7 +433,8 @@ export function ResultEditor({
                   setSheet(true);
                 }}
               >
-                <IconCamera aria-hidden /> Neues Foto
+                {hasCamera ? <IconCamera aria-hidden /> : <IconLibrary aria-hidden />}
+                {hasCamera ? 'Neues Foto' : 'Aus Mediathek'}
               </Button>
               <Button
                 variant="outline"

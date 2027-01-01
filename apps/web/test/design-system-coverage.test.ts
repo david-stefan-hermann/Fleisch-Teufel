@@ -14,12 +14,15 @@ import { describe, expect, it } from 'vitest';
  *
  * Named in the table: the name stands as a whole word in a section "Task → component", that is the index of the
  * core `docs/design-system.md` or the full entries of an area file `docs/design-system/*.md`.
- * In the gallery: the name stands as a whole word in `src/features/design/DesignPage.tsx`.
+ * In the gallery: the name stands as a whole word in `src/features/design/DesignPage.tsx`; a block of
+ * `components/desktop` in `DesktopGallery.tsx`, which that page shows.
  */
 
 const ROOT = join(__dirname, '../../..');
 const COMPONENTS = join(__dirname, '../src/components');
 const GALLERY = join(__dirname, '../src/features/design/DesignPage.tsx');
+/** The desktop building blocks have their own part of the gallery, loaded on a computer only. */
+const DESKTOP_GALLERY = join(__dirname, '../src/features/design/DesktopGallery.tsx');
 const DOC = join(ROOT, 'docs/design-system.md');
 const AREAS = join(ROOT, 'docs/design-system');
 
@@ -153,6 +156,8 @@ function lookupTables(): string {
 describe('every building block is in the lookup table and the gallery', () => {
   const table = lookupTables();
   const gallery = readFileSync(GALLERY, 'utf8');
+  const desktopGallery = readFileSync(DESKTOP_GALLERY, 'utf8');
+  const shownIn = (b: { file: string }) => (b.file.startsWith('desktop/') ? desktopGallery : gallery);
   const blocks = files(COMPONENTS).flatMap((path) => {
     const names = exportedComponents(readFileSync(path, 'utf8'));
     return names.map((name) => ({ name, family: familyOf(name, names), file: relative(COMPONENTS, path) }));
@@ -178,15 +183,18 @@ describe('every building block is in the lookup table and the gallery', () => {
   it('shows each in the gallery (features/design/DesignPage.tsx)', () => {
     const missing = blocks
       .filter((b) => !isPrimitive(b) && !(b.name in NOT_IN_GALLERY) && !(b.family in NOT_IN_GALLERY))
-      .filter((b) => !word(gallery, b.name) && !word(gallery, b.family))
+      .filter((b) => !word(shownIn(b), b.name) && !word(shownIn(b), b.family))
       .map((b) => `${b.name} (components/${b.file})`);
     expect(missing, 'show the component in the gallery /design').toEqual([]);
+    expect(gallery, 'the gallery shows its desktop part').toContain('<DesktopGallery />');
   });
 
   it('keeps the exemption lists honest: each names an existing component that still needs it', () => {
     const names = new Set(blocks.map((b) => b.name));
     const stale = [
-      ...Object.keys(NOT_IN_GALLERY).filter((n) => !names.has(n) || word(gallery, n)),
+      ...Object.keys(NOT_IN_GALLERY).filter(
+        (n) => !names.has(n) || word(gallery, n) || word(desktopGallery, n),
+      ),
       ...Object.keys(NOT_IN_TABLE).filter((n) => !names.has(n) || word(table, n)),
       ...Object.keys(PRIMITIVES).filter((n) => !names.has(n)),
     ];

@@ -6,6 +6,7 @@ import { MealPhoto } from '@/components/MealPhoto';
 import { Section } from '@/components/Page';
 import { Spinner } from '@/components/Spinner';
 import { Button } from '@/components/ui/button';
+import { useHasCamera } from '@/hooks/useHasCamera';
 import { notify } from '@/lib/notify';
 
 /** A photo picked in the editor and not saved yet (bytes from `kv`, never a Blob in a record). */
@@ -39,6 +40,7 @@ export function RecordPhoto({
   onPick: (file: File) => Promise<void>;
   onRemove: () => void | Promise<void>;
 }) {
+  const hasCamera = useHasCamera();
   const camera = useRef<HTMLInputElement>(null);
   const gallery = useRef<HTMLInputElement>(null);
   const [picking, setPicking] = useState(false);
@@ -104,16 +106,19 @@ export function RecordPhoto({
           </div>
         </div>
       ) : (
-        <div className="grid grid-cols-2 gap-3 p-4">
-          <ActionTile
-            icon={busy ? <Spinner /> : <IconCamera aria-hidden />}
-            label="Foto aufnehmen"
-            disabled={busy}
-            onClick={() => camera.current?.click()}
-          />
+        <div className={hasCamera ? 'grid grid-cols-2 gap-3 p-4' : 'grid p-4'}>
+          {hasCamera && (
+            <ActionTile
+              icon={busy ? <Spinner /> : <IconCamera aria-hidden />}
+              label="Foto aufnehmen"
+              disabled={busy}
+              onClick={() => camera.current?.click()}
+            />
+          )}
           <ActionTile
             icon={busy ? <Spinner /> : <IconLibrary aria-hidden />}
             label="Aus Mediathek"
+            orientation={hasCamera ? 'vertical' : 'horizontal'}
             disabled={busy}
             onClick={() => gallery.current?.click()}
           />

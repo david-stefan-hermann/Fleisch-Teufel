@@ -81,3 +81,9 @@ One memory for every page; no page keeps a position of its own and the router's 
 - `DiscardDialog` is the question (see the design system).
 - "Meal eintragen" and "Training eintragen" keep what is changed there per visit (`useLogVisit`): the way through its search, a pick of the
   diary meal and a reload are no leaving, "Bearbeiten" is ([`meals-and-foods.md`](meals-and-foods.md)).
+
+## Desktop
+
+A computer with a wide window has a navigation on the left instead of the tab bar, the overview as start page, pages
+of the phone app in windows, and the chosen period in the browser history ([`desktop.md`](desktop.md)). The rules
+above for leaving editors hold there too.

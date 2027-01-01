@@ -220,6 +220,7 @@ test('history view: switching the range with a creatine phase in it never breaks
               dayStartHour: null,
               waterPhases: [{ kind: 'creatine_load', start, days: 7, bufferDays: 7, offsetKg: null }],
               poses: null,
+              look: null,
             },
           },
         ],

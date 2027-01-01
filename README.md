@@ -238,8 +238,8 @@ Claude liest und ändert die Listen über einen MCP-Server mit demselben Zugang:
 3. Kamera erlauben, wenn der Barcode-Scanner das erste Mal startet. Damit Safari nicht bei jedem Scan neu
    fragt: iOS-Einstellungen → Apps → Safari → Kamera → „Erlauben“.
 
-Android: In Chrome öffnet „Installieren“ im Banner direkt den Installationsdialog. Am Computer führt der
-Knopf „Aufs Handy“ zu einem QR-Code der App.
+Android: In Chrome öffnet „Installieren“ im Banner direkt den Installationsdialog. Am Computer gibt es das
+Banner nicht.
 
 Grenzen von iOS: Der Mediathek-Knopf auf der Foto-Seite öffnet das iOS-Auswahlblatt (Fotomediathek,
 Foto aufnehmen, Datei auswählen); eine Web-App kann die Mediathek nicht direkt öffnen. Die Taschenlampe

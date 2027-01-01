@@ -5,9 +5,9 @@ import { layoutHeight, visibleArea } from '@/lib/viewport';
  * What lies at the bottom of a page: the tab bar and the page footer. Toasts stand above them
  * (`placeToasts` in `lib/notify.ts`), menus keep them free (`DropdownMenuContent`), the assistant's button
  * avoids them (`features/assistant/AssistantButton.tsx`). Its own module, so tests that mock `lib/notify`
- * keep the menus working.
+ * keep the menus working. The footer of a page in a window (`features/desktop/frame/PhoneWindow.tsx`) is none of them.
  */
-export const BOTTOM_BARS = 'nav[aria-label="Hauptnavigation"], [data-page-footer]';
+export const BOTTOM_BARS = 'nav[aria-label="Hauptnavigation"], [data-page-footer]:not([data-phone-scroll] *)';
 
 /**
  * How much the bottom bars take from the bottom of the layout viewport: up to the highest bar that stands

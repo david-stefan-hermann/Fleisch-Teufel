@@ -1,0 +1,126 @@
+import { useRouter, useRouterState } from '@tanstack/react-router';
+import { useCallback, useEffect, useSyncExternalStore } from 'react';
+
+/**
+ * Where a computer stands (docs/plans/2026-12-desktop-stage-1.md, "Routes"): the overview is its start page, and the pages
+ * only the desktop variant has give way to their phone page while the window is too narrow. A phone never comes here.
+ */
+export const PHONE_TWIN = { '/overview': '/', '/analysis': '/reports', '/weight': '/progress' } as const;
+export type DeskPath = keyof typeof PHONE_TWIN;
+export const isDeskPath = (path: string): path is DeskPath => Object.hasOwn(PHONE_TWIN, path);
+
+interface Place {
+  /** The tab has shown a page: from here on `/` is the diary. */
+  started: boolean;
+  /** The desktop page the narrow window left for its phone page: a wide one leads back. */
+  left: DeskPath | null;
+}
+interface Now {
+  /** The desktop variant shows. */
+  desktop: boolean;
+  signedIn: boolean;
+  path: string;
+  /** The page was meant: its address has search params, or the navigation led to it. */
+  meant: boolean;
+}
+
+/** The page to go to instead of the current one, null to stay. */
+export function placeFor({ desktop, signedIn, path, meant }: Now, { started, left }: Place) {
+  if (!signedIn) return null;
+  if (!desktop) return isDeskPath(path) ? PHONE_TWIN[path] : null;
+  if (left && PHONE_TWIN[left] === path && !meant) return left;
+  return !started && path === '/' && !meant ? '/overview' : null;
+}
+
+/** The state once the page at `now` shows. */
+export function placeAfter(now: Now, place: Place): Place {
+  const { desktop, signedIn, path } = now;
+  // Who signs in next starts anew; the login leads to `/`, a new account by way of the onboarding.
+  if (!signedIn) return { started: false, left: null };
+  if (path === '/onboarding' || placeFor(now, place)) {
+    return !desktop && isDeskPath(path) ? { started: true, left: path } : place;
+  }
+  const { left } = place;
+  return { started: true, left: left && !desktop && PHONE_TWIN[left] === path ? left : null };
+}
+
+const KEY = 'ft.desktop.started';
+
+/** A reload stays where it was, and so does a tab opened from a link of the app or at an address with search params. */
+function readStarted(): boolean {
+  try {
+    if (sessionStorage.getItem(KEY) !== null) return true;
+  } catch {
+    // Storage blocked: every load of `/` starts with the overview.
+  }
+  const { pathname, search, origin } = window.location;
+  return (pathname === '/' && search !== '') || document.referrer.startsWith(`${origin}/`);
+}
+
+let place: Place = { started: readStarted(), left: null };
+const listeners = new Set<() => void>();
+const getPlace = () => place;
+function subscribe(onChange: () => void) {
+  listeners.add(onChange);
+  return () => void listeners.delete(onChange);
+}
+function setPlace(next: Place) {
+  if (next.started === place.started && next.left === place.left) return;
+  place = next;
+  try {
+    if (next.started) sessionStorage.setItem(KEY, '1');
+    else sessionStorage.removeItem(KEY);
+  } catch {
+    // As above.
+  }
+  for (const f of [...listeners]) f();
+}
+
+/** The route guard sent a narrow window from this page to its phone page. */
+export const leaveDesk = (left: DeskPath) => setPlace({ started: true, left });
+
+const DIALOG = '[role="dialog"], [role="alertdialog"]';
+const PHONE = '[data-phone-scroll]';
+/** How often a page that is held is looked at again. */
+const LOOK_MS = 200;
+
+/**
+ * Whether the page has something a redirect would take away: an open dialog, or a blocker that wants to be asked. A phone
+ * page in its window stands beside the page (`features/desktop/frame/PhoneWindow.tsx`) and stays, with its own blocker.
+ */
+export function isPageBusy(blockers: number): boolean {
+  const dialogs = [...document.querySelectorAll(DIALOG)];
+  const others = dialogs.filter((el) => !el.querySelector(PHONE));
+  return others.length > 0 || blockers > dialogs.length - others.length;
+}
+
+/** While the page is busy the redirect waits. Looks only while there is one. */
+function useBusy(redirects: boolean): boolean {
+  const { history } = useRouter();
+  const subscribe = useCallback(
+    (onChange: () => void) => {
+      if (!redirects) return () => {};
+      const timer = setInterval(onChange, LOOK_MS);
+      return () => clearInterval(timer);
+    },
+    [redirects],
+  );
+  return useSyncExternalStore(subscribe, () => redirects && isPageBusy(history._getBlockers().length));
+}
+
+/**
+ * The page this one gives way to (`placeFor`), live; null as long as something is open on it (`isPageBusy`). `computer`:
+ * false on phones, where nothing of this applies.
+ */
+export function useDesktopPlace(computer: boolean, desktop: boolean, signedIn: boolean) {
+  const path = useRouterState({ select: (s) => s.location.pathname });
+  const meant = useRouterState({
+    select: ({ location }) => location.searchStr !== '' || location.state.tab === true,
+  });
+  const current = useSyncExternalStore(subscribe, getPlace);
+  useEffect(() => {
+    if (computer) setPlace(placeAfter({ desktop, signedIn, path, meant }, current));
+  }, [computer, desktop, signedIn, path, meant, current]);
+  const to = computer ? placeFor({ desktop, signedIn, path, meant }, current) : null;
+  return useBusy(to !== null) ? null : to;
+}
