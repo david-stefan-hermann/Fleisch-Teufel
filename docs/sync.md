@@ -333,8 +333,9 @@ Die Regeln:
 7. „Endgültig löschen“ setzt nur `purgedAt` am Termin. Zeilen und Änderungen bleiben unverändert und sind ohne lebenden Termin nicht
    erreichbar: Wären sie Grabsteine, käme ein anderswo wiederhergestelltes oder beendetes Training leer zurück. Ein endgültig gelöschter
    Plan, der noch Beendetes hält, steht wieder im Papierkorb.
-8. **Endgültig gelöscht ist ein Termin nur, wenn das löschende Gerät alles an ihm kannte.** Ging er anderswo weiter, liegt er mit allen
-   Werten im Papierkorb (`purgedAt: null`).
+8. **Endgültig gelöscht ist ein Termin nur, wenn das löschende Gerät den Termin selbst so kannte.** Ging er anderswo weiter (Uhr, Dauer,
+   Datum, Zustand), liegt er mit allen Werten im Papierkorb (`purgedAt: null`). Ein einzelner Satz oder eine Notiz, die anderswo ohne
+   Verbindung geändert wurde, hält ihn nicht: Wer ein Training endgültig löscht, will es los sein.
 
 Das Ergebnis hängt nicht davon ab, wer zuerst ankommt und wer zusammenführt: Es ist überall derselbe Datensatz mit einer Version, die
 1 ms neuer ist als beide, und die Änderungen haben dieselben Kennungen. Ihr `updatedAt` ist der Zeitpunkt der unterlegenen Eingabe;

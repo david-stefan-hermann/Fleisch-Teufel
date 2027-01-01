@@ -240,7 +240,8 @@ export function entryFor(
       ...{ updatedAt: write.now, deleted: false, purgedAt: null, fromPlan: null },
     };
     const said = { minutes, date: session.date, deleted: false, details: detailsOf(entry) };
-    return { ...entry, fromPlan: { ...said, at: write.now, version: write.now } };
+    // Nobody entered these details: what a person adds to the entry of another device counts, however late this one is.
+    return { ...entry, fromPlan: { ...said, at: 0, version: write.now } };
   }
   const last = latestOf(versions);
   const own = detailedOf(versions, last);

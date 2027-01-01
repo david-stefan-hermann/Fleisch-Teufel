@@ -38,8 +38,12 @@ export async function changing(
 }
 
 /** The tables `undoChange` writes, for a transaction around it. */
-export const changeTables = (db: UserDb, change: Change): Table[] =>
-  [...new Set(change.map((c) => c.table))].map((t) => db.syncTable(t));
+export const changeTables = (db: UserDb, change: Change): Table[] => {
+  const tables = new Set(change.map((c) => c.table));
+  // A session that was begun is looked at with all its rows (`undoChange`).
+  if (tables.has('trainingSessions')) tables.add('trainingRows');
+  return [...tables].map((t) => db.syncTable(t));
+};
 
 /**
  * What was put back, per database: the version a record had to the version it came back under. Changes undone
@@ -230,11 +234,20 @@ export async function undoChange(db: UserDb, change: Change): Promise<boolean> {
     const inOrder = [...back].sort(
       (x, y) => Number(y.table === 'trainingSessions') - Number(x.table === 'trainingSessions'),
     );
+    // A session this change began, in which somebody has entered something else since (another device): it stays.
+    const own = new Set(change.map((c) => c.record.id));
+    const shared = new Set<string>();
+    for (const [id, c] of sessions)
+      if (!c.prev) {
+        const rows = await db.trainingRows.where('sessionId').equals(id).toArray();
+        if (rows.some((r) => !r.deleted && !own.has(r.id))) shared.add(id);
+      }
     for (const c of inOrder) {
       const { table, prev, record } = c;
+      if (table === 'trainingSessions' && shared.has(record.id)) continue;
       // A session that goes again keeps what was entered: unreachable with it, and there when another device has finished it.
-      if (table === 'trainingRows' && !prev && sessions.get((record as SessionRow).sessionId)?.prev === null)
-        continue;
+      const sessionId = table === 'trainingRows' ? (record as SessionRow).sessionId : null;
+      if (sessionId && !prev && sessions.get(sessionId)?.prev === null && !shared.has(sessionId)) continue;
       if (prev) {
         const restored = await saveRecord(db, table, restoredFrom(c, prev, c.now));
         known.set(versionKey({ table, record: prev }), restored.updatedAt);

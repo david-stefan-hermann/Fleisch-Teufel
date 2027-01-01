@@ -49,7 +49,7 @@ import { addProgressPhoto, progressPhotoSaved, removePhotos } from '../../web/sr
 import { createBackup, restoreBackup } from '../../web/src/db/backup';
 import { prepareMealTarget, readDay, renameDiaryMeal } from '../../web/src/db/diaryMeals';
 import { addPlanned, deletePlanned, logPlanned, movePlanned, readPlan } from '../../web/src/db/plan';
-import { logItems, logQuickEntry, logTrainings, saveTraining } from '../../web/src/db/entries';
+import { logItems, logQuickEntry, logTrainings, saveExercise, saveTraining } from '../../web/src/db/entries';
 import {
   draftFromTrainingEntries,
   saveTrainingGroupDraft,
@@ -97,6 +97,7 @@ import {
   patchRecord,
   restoreRecord,
   saveRecord,
+  trackChange,
 } from '../../web/src/db/write';
 import { SyncEngine, type SyncEngineOptions } from '../../web/src/sync/syncEngine';
 import { createTestContext, registeredClient, TestClient, type TestCtx } from './helpers.js';
@@ -3466,6 +3467,77 @@ describe('device ↔ server sync', () => {
         expect((await t.session(t.b)).purgedAt).not.toBeNull();
       },
     );
+
+    it('note and kcal stay when another device, which does not know them, finishes the same session later', async () => {
+      for (const order of [0, 1]) {
+        const t = await begun();
+        await t.settle();
+        await t.finish(t.a, 50);
+        await patchRecord(t.a.db, 'exerciseEntries', t.entryId, { note: 'gut', kcal: 777 });
+        await later();
+        await t.finish(t.b, 60);
+        for (const d of order ? [t.b, t.a] : [t.a, t.b]) await d.engine.sync();
+        await t.settle();
+        for (const d of [t.a, t.b])
+          expect(await t.entry(d)).toMatchObject({ note: 'gut', kcal: 777, deleted: false });
+      }
+    });
+
+    it('a form of the diary left open writes only what was changed in it', async () => {
+      const t = await begun(50);
+      await t.settle();
+      const shown = (await t.entry(t.b))!;
+      await tp.editMinutes(t.a.db, t.sessionId, 80);
+      await t.settle();
+      await saveExercise(t.b.db, { ...shown, note: 'vom Handy' }, shown);
+      await t.settle();
+      expect(await t.entry(t.a)).toMatchObject({ minutes: 80, note: 'vom Handy' });
+      await t.agrees(80);
+    });
+
+    it('the first set taken back: the session stays when another device did sets in it', async () => {
+      const t = await begun();
+      const unit = 'zz' + t.sessionId.split(':')[1]!.slice(2);
+      const id = `ts:${unit}:2026-10-07:0`;
+      const session = (await t.session(t.a))!;
+      const made = { l: '60', r: '8', done: true, at: 1, open: null, auto: false };
+      const row = (exerciseId: string) => ({
+        ...{ id: trainingRowId(id, exerciseId), sessionId: id, exerciseId, name: 'Rudern', position: 0 },
+        ...{ extra: false, target: null, added: null, skipped: false, by: null, seen: null, marks: null },
+        sets: { '1': made },
+      });
+      const change = await t.a.db.transaction(
+        'rw',
+        [t.a.db.trainingSessions, t.a.db.trainingRows, t.a.db.outbox],
+        async () => {
+          const list = trackChange();
+          await saveRecord(t.a.db, 'trainingSessions', {
+            ...session,
+            id,
+            unitId: unit,
+            seen: null,
+            marks: null,
+          });
+          await saveRecord(t.a.db, 'trainingRows', row('exaaaaaaaa'));
+          return list;
+        },
+      );
+      await t.a.engine.sync();
+      await t.b.engine.sync();
+      await saveRecord(t.b.db, 'trainingRows', row('exbbbbbbbb'));
+      await t.b.engine.sync();
+      await t.a.engine.sync();
+      expect(await undoChange(t.a.db, change)).toBe(true);
+      await t.a.engine.sync();
+      await t.b.engine.sync();
+      for (const d of [t.a, t.b]) {
+        expect(await d.db.trainingSessions.get(id)).toMatchObject({ deleted: false, state: 'open' });
+        expect(await d.db.trainingRows.get(trainingRowId(id, 'exaaaaaaaa'))).toMatchObject({ deleted: true });
+        expect(await d.db.trainingRows.get(trainingRowId(id, 'exbbbbbbbb'))).toMatchObject({
+          deleted: false,
+        });
+      }
+    });
 
     it('finishing taken back: the entry goes with it and is no deletion in the diary', async () => {
       const t = await begun();
