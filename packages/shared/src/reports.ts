@@ -1,4 +1,4 @@
-import { dateRange, type ISODate } from './dates.js';
+import { addDays, dateRange, type ISODate } from './dates.js';
 import { dayMealCounter } from './dayMeals.js';
 import { isCompleteDay, isWholeDay, kcalVerdict, type KcalVerdict, type VerdictInput } from './dayVerdict.js';
 import { creditedTrainingKcal } from './diary.js';
@@ -194,8 +194,9 @@ export function budgetAverage(days: readonly DailyRow[], opts: PeriodOptions = {
 }
 
 /**
- * "Veränderung": how much the trend moved from `from` to `to` (kg, two decimals, negative = losing; `trendChange`),
- * null with too few weigh-ins. `weights` are all weigh-ins, also those before `from`.
+ * "Veränderung": how much the trend moved in the days `from` to `to`, both counted (kg, two decimals, negative =
+ * losing; `trendChange`): from its value on the day before, so seven days are seven steps and the weeks add up. Null
+ * with too few weigh-ins. `weights` are all weigh-ins, also those before `from`.
  */
 export function weightTrend(
   weights: readonly WeightPoint[],
@@ -204,7 +205,7 @@ export function weightTrend(
   /** Creatine phases: their days are left out and the jump across them does not count. */
   phases: readonly WaterPhase[] = [],
 ): number | null {
-  return trendChange({ weights, from, to, phases })?.kg ?? null;
+  return trendChange({ weights, from: addDays(from, -1), to, phases })?.kg ?? null;
 }
 
 function verdictInput(r: DailyRow, opts: PeriodOptions): VerdictInput {

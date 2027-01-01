@@ -186,7 +186,7 @@ export function ProgressPage() {
     : 'Gewicht gesamt mit Trend';
 
   // Both from the trend like the figures beside them, not from the last weigh-in.
-  const monthAgo = trendOn(trends, addDays(today, -29));
+  const monthAgo = trendOn(trends, addDays(today, -30));
   const third =
     !trend || (target === null && monthAgo === undefined)
       ? null

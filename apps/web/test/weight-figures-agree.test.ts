@@ -84,7 +84,7 @@ describe.each([
     for (const back of [6, 29, 45]) {
       const from = day(LAST - back);
       const change = weightTrend(weights, from, TODAY, phases);
-      const drawn = latest.kg - trendOn(trend, from)!;
+      const drawn = latest.kg - trendOn(trend, addDays(from, -1))!;
       if (latest.date < from) expect(change).toBeNull();
       else if (phases.length === 0) expect(change).toBeCloseTo(drawn, 1);
       // The change leaves the water of a phase out, the line does not: three weeks behind one they agree again.

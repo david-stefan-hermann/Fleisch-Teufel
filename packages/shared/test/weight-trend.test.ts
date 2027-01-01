@@ -90,6 +90,16 @@ describe('trendChange', () => {
     expect(one).toBeGreaterThan(-0.9);
   });
 
+  it('"Veränderung" counts both days of its period: seven days are seven steps, and weeks add up', () => {
+    const weights = line(90, -0.1);
+    const change = (from: number, to: number) => weightTrend(weights, day(from), day(to))!;
+    expect(change(84, 90)).toBeCloseTo(-0.7, 1);
+    expect(change(84, 90)).toBe(trendChange({ weights, from: day(83), to: day(90) })!.kg);
+    expect(Math.abs(change(77, 83) + change(84, 90) - change(77, 90))).toBeLessThan(0.02);
+    // The only weigh-in is the one of the day before: nothing is known about the period.
+    expect(weightTrend(line(60, -0.1), day(61), day(67))).toBeNull();
+  });
+
   it('null for a period without a weigh-in and for a trend that has just begun', () => {
     expect(weightTrend(line(30, -0.1), day(31), day(37))).toBeNull();
     expect(weightTrend(line(5, -0.1), day(0), day(6))).toBeNull();

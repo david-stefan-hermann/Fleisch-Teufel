@@ -35,7 +35,9 @@ Paths are relative to `apps/web/src` unless they start with `packages/` or `docs
   "Gewichtseingabe". A chosen goal sets kind and weekly rate (without a known weight the stored rate stays), never
   calories or macros by itself. Only what changed is written: the chosen settings fields, the macro plan if it differs,
   and a goals record only if calories, macros or nutrient targets differ ("Ziele geändert, gelten ab heute", else
-  "Ziele geändert"). "Rückgängig" takes back everything of the save.
+  "Ziele geändert"). "Rückgängig" takes back everything of the save. What another device changes meanwhile
+  is taken over by everything not changed here (`useFollowStored`, macro plan and targets each on their own), so saving
+  never writes an old target back.
 - Number ranges of the profile, the onboarding and the goals come from the schemas (`LIMITS`, `rangeError` in
   `lib/limits.ts`), never as numbers of their own: a height is 50 to 272 cm in the profile and the onboarding alike. The
   range stands under the field once it is left (`deferError`); while a value is refused, "Speichern", "Weiter" and the
@@ -124,7 +126,9 @@ One word per thing, everywhere (`apps/web/test/weight-words.test.ts` refuses the
   known on a past day itself, without what came after it, is `weightOn` of the trend: only where a forecast of that day
   begins ("Tag abschließen", the chosen day of the forecast chart).
 - `trendChange` begins at the line's value on the first day and ends at the last weigh-in of the period: a week that is
-  over does not change with a later weigh-in.
+  over does not change with a later weigh-in. `weightTrend` hands it the day before the period, and "30 Tage" begins 30 days
+  ago: both count every day of the period (seven days are seven steps), and the weeks add up to the whole. A change that names
+  its first day ("seit 3.12.", two photos) begins on that day.
 - Too few weigh-ins give `NO_VALUE`: under 4, under 7 days, or none in the period. `weeklyTrend` leaves the first two
   weeks of a trend out (it runs behind the weight there), so it begins after three weeks; a pause of more than 21 days
   begins a new trend.

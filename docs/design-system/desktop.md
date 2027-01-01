@@ -295,7 +295,7 @@ saving, the page is built anew without a jump (`holdStill.ts`). Never rebuild a 
 - `keeps(next)`: at which addresses of its page the card stays; leaving for another one asks. Without it, all of the path.
 
 A form shown this way calls `useFollowStored` (`hooks/useFollowStored.ts`), so that it takes over what is changed beside
-it while nothing is unsaved. What the desktop page shows better elsewhere is left out with `useInPageCard()`
+it, or on another device, while nothing is unsaved (a call for each part that is saved on its own). What the desktop page shows better elsewhere is left out with `useInPageCard()`
 (`lib/pageFrame.ts`).
 
 ### A phone page over the details

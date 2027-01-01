@@ -132,7 +132,7 @@ pages are in `features/desktop/shared` and take `desk` as their first argument.
     Choices and figures made fast are saved one after the other, none is dropped (`useInTurn`, `useSent`).
   - **"Simulation"** (`simulate`) saves nothing and has no button to apply it. It needs the measured need and a weight.
   - **"Ziele setzen"** is the phone's page in a `PhoneCard` (`frame/PhoneCard.tsx`): its fields, checks and write
-    functions. It takes over what is changed beside it while nothing is unsaved (`useFollowStored`); "Ziel", "Aktivität im
+    functions. It takes over what is changed beside it while nothing is unsaved (`useFollowStored`, on the phone too); "Ziel", "Aktivität im
     Alltag" (there "Körper und Ziel" has them; never written from here) and "Verlauf" ("Wirkung der Ziele" shows it) are
     left out. "Ziele neu berechnen" opens the calculator in a window, after the question.
   - **"Bedarf am Tag"** shows the measured need alone, never the value of the formula, and the suggestion of the
