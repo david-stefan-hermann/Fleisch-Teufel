@@ -24,9 +24,8 @@ RUN pnpm --filter @ft/web build && pnpm --filter @ft/api build
 RUN node -p "JSON.parse(require('fs').readFileSync('apps/api/node_modules/@node-rs/argon2/package.json', 'utf8')).version" > /app/argon2-version
 
 # ---------------------------------------------------------------- 3D exercise data
-# FILL IN THE DIGEST: the workflow .github/workflows/exercise-3d.yml publishes this image and prints the digest in
-# its summary. The zeros are a placeholder: the build fails until they are replaced.
-FROM ghcr.io/david-stefan-hermann/fleisch-teufel-3d:81c9cb3@sha256:0000000000000000000000000000000000000000000000000000000000000000 AS exercise-3d
+# Published by .github/workflows/exercise-3d.yml, which prints the digest in its summary.
+FROM ghcr.io/david-stefan-hermann/fleisch-teufel-3d:81c9cb3@sha256:49ddc03d63e1c8640cfa3f5274d416b7e577ad98d82e9c2b86757156b477f2b4 AS exercise-3d
 
 # ---------------------------------------------------------------- runtime
 FROM node:22-alpine AS runtime
