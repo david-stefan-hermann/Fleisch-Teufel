@@ -31,6 +31,7 @@ import type {
   PlanEntry,
   Portion,
   ProgressPhoto,
+  SessionRow,
   Settings,
   ShoppingCheck,
   ShoppingGroup,
@@ -38,6 +39,9 @@ import type {
   ShoppingList,
   ShoppingPhoto,
   SyncTable,
+  TrainingChange,
+  TrainingPlan,
+  TrainingSession,
   WeightEntry,
 } from '@ft/shared';
 
@@ -329,6 +333,10 @@ export class UserDb extends Dexie {
   progressPhotos!: EntityTable<ProgressPhoto, 'id'>;
   pins!: EntityTable<Pin, 'id'>;
   planEntries!: EntityTable<PlanEntry, 'id'>;
+  trainingPlans!: EntityTable<TrainingPlan, 'id'>;
+  trainingSessions!: EntityTable<TrainingSession, 'id'>;
+  trainingRows!: EntityTable<SessionRow, 'id'>;
+  trainingChanges!: EntityTable<TrainingChange, 'id'>;
   shoppingLists!: EntityTable<ShoppingList, 'id'>;
   shoppingGroups!: EntityTable<ShoppingGroup, 'id'>;
   shoppingItems!: EntityTable<ShoppingItem, 'id'>;
@@ -408,6 +416,13 @@ export class UserDb extends Dexie {
       .upgrade((tx) => markStoredEntries(tx.table('shoppingItems')));
     // v12: the week plan (synced, `db/plan.ts`). `shoppingItems.origin` needs no index.
     this.version(12).stores({ planEntries: 'id, date' });
+    // v13: training plans (synced). The rows of a session are read through `sessionId`, never the whole table.
+    this.version(13).stores({
+      trainingPlans: 'id',
+      trainingSessions: 'id, planId, state',
+      trainingRows: 'id, sessionId',
+      trainingChanges: 'id, sessionId',
+    });
     this.use({ stack: 'dbcore', name: 'markEntries', create: markEntries });
     // Nobody sees the mark: a record goes to the server and into a backup as it came.
     this.shoppingItems.hook('reading', (item: StoredShoppingItem | undefined) => {

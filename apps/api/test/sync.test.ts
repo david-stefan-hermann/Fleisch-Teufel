@@ -460,6 +460,105 @@ describe('sync', () => {
           position: 1024,
         },
       },
+      {
+        table: 'trainingPlans',
+        data: {
+          id: 'training-plan-1',
+          updatedAt: 5,
+          deleted: false,
+          name: 'Zweier „Push/Pull“',
+          units: [
+            {
+              id: 'unitaaaaaa',
+              code: 'A1',
+              name: 'Oberkörper',
+              exercises: [
+                {
+                  id: 'exrowing00',
+                  name: 'Rudern',
+                  warmup: 1,
+                  sets: 3,
+                  from: 8,
+                  to: 12,
+                  seconds: false,
+                  perSide: true,
+                  load: 'band',
+                  superset: false,
+                  alt: { name: 'Latzug', from: 8, to: 10, clip: null },
+                  note: '',
+                  clip: 'bent-over-row',
+                },
+              ],
+            },
+          ],
+          cycle: ['unitaaaaaa', 'rest'],
+          purgedAt: null,
+        },
+      },
+      {
+        table: 'trainingSessions',
+        data: {
+          id: 'ts:unitaaaaaa:2026-10-07:0',
+          updatedAt: 5,
+          deleted: false,
+          planId: 'training-plan-1',
+          unitId: 'unitaaaaaa',
+          unitName: 'A1 Oberkörper',
+          // Moved to another day: the id keeps the one it began on.
+          date: '2026-10-06',
+          state: 'done',
+          log: [
+            { t: 1_797_000_000_000, kind: 'start' },
+            { t: 1_797_000_600_000, kind: 'end' },
+          ],
+          baseMs: -60_000,
+          minutes: 9,
+          logged: true,
+          seen: { deviceaa: 1_797_000_600_000 },
+          marks: { '*': 'deviceaa:mxj0q2o0', time: 'deviceaa:mxj0q2o1' },
+          purgedAt: null,
+        },
+      },
+      {
+        table: 'trainingRows',
+        data: {
+          id: 'tr:unitaaaaaa:2026-10-07:0:exrowing00',
+          updatedAt: 5,
+          deleted: false,
+          sessionId: 'ts:unitaaaaaa:2026-10-07:0',
+          exerciseId: 'exrowing00',
+          name: 'Rudern',
+          position: 0.5,
+          extra: false,
+          target: { from: 8, to: 12, seconds: false },
+          added: -1,
+          skipped: false,
+          by: { name: 'Latzug', clip: '', from: 8, to: 10, seconds: false, sets: {} },
+          sets: {
+            W1: { l: 'rot', r: '12', done: true, at: 1_797_000_000_000, open: null, auto: false },
+            '2': { l: 'x', r: 'x', done: false, at: null, open: { l: '20+Mini', r: null }, auto: true },
+          },
+          seen: { deviceaa: 5 },
+          marks: { '*': 'deviceaa:5', 'set/W1': 'deviceaa:5' },
+        },
+      },
+      {
+        table: 'trainingChanges',
+        data: {
+          id: 'training-change-1',
+          updatedAt: 5,
+          deleted: false,
+          sessionId: 'ts:unitaaaaaa:2026-10-07:0',
+          kind: 'time',
+          place: 'time',
+          label: 'Dauer',
+          before: { log: null, baseMs: null, minutes: 12 },
+          after: null,
+          at: 1_797_000_600_001,
+          lost: true,
+          purgedAt: null,
+        },
+      },
     ];
     const r = await alice.post('/api/sync/push', { records });
     expect(r.status).toBe(200);
@@ -619,6 +718,76 @@ describe('sync', () => {
       { id: 'x'.repeat(57) },
     ])
       expect((await push({ updatedAt: 6, ...over })).rejected, JSON.stringify(over)).toHaveLength(1);
+  });
+
+  it('takes a session and its rows within their limits and under their fixed ids only', async () => {
+    const before = (await pullAll(alice)).cursor;
+    const sid = 'ts:unitbbbbbb:2026-10-08:0';
+    const session = {
+      id: sid,
+      updatedAt: 5,
+      deleted: false,
+      planId: 'training-plan-1',
+      unitId: 'unitbbbbbb',
+      date: '2026-10-08',
+      state: 'open',
+    };
+    const row = {
+      id: 'tr:unitbbbbbb:2026-10-08:0:exrowing00',
+      updatedAt: 5,
+      deleted: false,
+      sessionId: sid,
+      exerciseId: 'exrowing00',
+      name: 'Rudern',
+      position: 0,
+      extra: false,
+      skipped: false,
+      sets: { '1': { l: '40', r: '9', done: true } },
+    };
+    const push = async (table: string, data: object) =>
+      (await alice.post('/api/sync/push', { records: [{ table, data: { ...data } }] })).json;
+    // The fields that may be missing have their defaults.
+    expect(await push('trainingSessions', session)).toMatchObject({ applied: 1, rejected: [] });
+    expect(await push('trainingRows', row)).toMatchObject({ applied: 1, rejected: [] });
+    expect((await pullAll(alice, before)).changes.map((c) => c.data)).toEqual([
+      {
+        ...session,
+        ...{ unitName: null, log: null, baseMs: null, minutes: null, logged: null },
+        ...{ seen: null, marks: null, purgedAt: null },
+      },
+      {
+        ...row,
+        ...{ target: null, added: null, by: null, seen: null, marks: null },
+        sets: { '1': { l: '40', r: '9', done: true, at: null, open: null, auto: false } },
+      },
+    ]);
+    const cell = { l: null, r: null, done: false };
+    for (const over of [
+      { exerciseId: 'exother000' },
+      { sessionId: 'ts:unitbbbbbb:2026-10-08:1' },
+      { sets: { '25': cell } },
+      { sets: { W6: cell } },
+      { sets: { '0': cell } },
+      { sets: { '1': { ...cell, l: 'x'.repeat(41) } } },
+      { added: 13 },
+      { name: '' },
+      { marks: { '*': 'device' } },
+    ])
+      expect(
+        (await push('trainingRows', { ...row, updatedAt: 6, ...over })).rejected,
+        JSON.stringify(over),
+      ).toHaveLength(1);
+    for (const over of [
+      { id: 'session' },
+      { minutes: 1441 },
+      { minutes: 1.5 },
+      { state: 'paused' },
+      { log: Array.from({ length: 201 }, () => ({ t: 1, kind: 'pause' })) },
+    ])
+      expect(
+        (await push('trainingSessions', { ...session, updatedAt: 6, ...over })).rejected,
+        JSON.stringify(over),
+      ).toHaveLength(1);
   });
 
   it('keeps an empty pose list apart from null', async () => {

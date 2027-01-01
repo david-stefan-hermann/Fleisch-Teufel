@@ -14,6 +14,7 @@ import type {
   AssistantOp,
   AssistantQuestion,
   AssistantTurnResult,
+  ClockEvent,
   DayTarget,
   DiaryMealBolus,
   GlucoseTrend,
@@ -21,7 +22,10 @@ import type {
   MacroPlan,
   MealItem,
   NutrientMap,
+  PlanUnit,
   Portion,
+  RowContent,
+  SetCells,
   StepsImportLog,
   WeightHistoryEntry,
   TrainingItem,
@@ -333,6 +337,79 @@ export const planEntries = pgTable(
     portions: doublePrecision().notNull(),
     position: doublePrecision().notNull(),
     loggedAt: bigint({ mode: 'number' }),
+  },
+  syncExtras,
+);
+
+/**
+ * Training plans (`packages/shared/src/trainingPlan.ts`). No foreign keys between the tables: records arrive in any
+ * order, and the sessions of a deleted plan stay. `seen` and `marks`: `packages/shared/src/trainingMerge.ts`.
+ */
+export const trainingPlans = pgTable(
+  'training_plans',
+  {
+    ...syncColumns(),
+    name: text().notNull(),
+    units: jsonb().$type<PlanUnit[]>().notNull(),
+    cycle: jsonb().$type<string[]>().notNull(),
+    purgedAt: bigint({ mode: 'number' }),
+  },
+  syncExtras,
+);
+
+export const trainingSessions = pgTable(
+  'training_sessions',
+  {
+    ...syncColumns(),
+    planId: text().notNull(),
+    unitId: text().notNull(),
+    unitName: text(),
+    date: date({ mode: 'string' }).notNull(),
+    state: text({ enum: ['open', 'done'] }).notNull(),
+    log: jsonb().$type<ClockEvent[]>(),
+    baseMs: integer(),
+    minutes: integer(),
+    logged: boolean(),
+    seen: jsonb().$type<Record<string, number>>(),
+    marks: jsonb().$type<Record<string, string>>(),
+    purgedAt: bigint({ mode: 'number' }),
+  },
+  syncExtras,
+);
+
+export const trainingRows = pgTable(
+  'training_rows',
+  {
+    ...syncColumns(),
+    sessionId: text().notNull(),
+    exerciseId: text().notNull(),
+    name: text().notNull(),
+    position: doublePrecision().notNull(),
+    extra: boolean().notNull(),
+    target: jsonb().$type<RowContent['target']>(),
+    added: integer(),
+    skipped: boolean().notNull(),
+    by: jsonb().$type<RowContent['by']>(),
+    sets: jsonb().$type<SetCells>().notNull(),
+    seen: jsonb().$type<Record<string, number>>(),
+    marks: jsonb().$type<Record<string, string>>(),
+  },
+  syncExtras,
+);
+
+export const trainingChanges = pgTable(
+  'training_changes',
+  {
+    ...syncColumns(),
+    sessionId: text().notNull(),
+    kind: text({ enum: ['value', 'row', 'date', 'time'] }).notNull(),
+    place: text().notNull(),
+    label: text().notNull(),
+    before: jsonb().$type<Record<string, unknown>>(),
+    after: jsonb().$type<Record<string, unknown>>(),
+    at: bigint({ mode: 'number' }).notNull(),
+    lost: boolean(),
+    purgedAt: bigint({ mode: 'number' }),
   },
   syncExtras,
 );
@@ -710,6 +787,10 @@ export const syncTables = {
   progressPhotos,
   pins,
   planEntries,
+  trainingPlans,
+  trainingSessions,
+  trainingRows,
+  trainingChanges,
   shoppingLists,
   shoppingGroups,
   shoppingItems,

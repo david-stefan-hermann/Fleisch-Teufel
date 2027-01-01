@@ -183,3 +183,27 @@ it('adds the week plan and what a shopping entry is for; the image before runs o
   await db.execute(sql`delete from users`);
   expect([...(await db.execute(sql`select * from plan_entries`))]).toEqual([]);
 });
+
+it('adds the four tables of the training plan to a database of 0036; the image before runs on', async () => {
+  const before37 = migrationsUpTo(37, '0036_glucose-range');
+  await migrate(db, { migrationsFolder: before37 });
+  const [user] = (await db.execute(
+    sql`insert into users (email, password_hash) values ('training@example.com', 'x') returning id`,
+  )) as unknown as { id: string }[];
+  await db.execute(
+    sql`insert into weight_entries (user_id, id, updated_at, date, kg) values (${user!.id}, 'w:2026-12-01', 1, '2026-12-01', 80)`,
+  );
+  const before = await snapshot();
+  await migrate(db, { migrationsFolder: migrationsUpTo(38, '0037_training-plan') });
+  const after = await snapshot();
+  const added = Object.keys(after).filter((t) => !(t in before));
+  expect(added).toEqual(['training_changes', 'training_plans', 'training_rows', 'training_sessions']);
+  for (const table of Object.keys(before)) expect(after[table], table).toEqual(before[table]);
+
+  await migrate(db, { migrationsFolder: before37 });
+  expect(await snapshot()).toEqual(after);
+  await db.execute(sql`insert into training_plans (user_id, id, updated_at, name, units, cycle)
+    values (${user!.id}, 'p', 1, 'Plan', '[]', '[]')`);
+  await db.execute(sql`delete from users`);
+  expect([...(await db.execute(sql`select * from training_plans`))]).toEqual([]);
+});

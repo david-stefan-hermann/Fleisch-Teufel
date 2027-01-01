@@ -8,12 +8,12 @@ später mit dem Server abgeglichen. Der Abgleich ist ein einfacher **Last-Write-
 
 Jeder synchronisierte Datensatz (Tabellen siehe `SYNC_SCHEMAS` in `packages/shared/src/schemas.ts`) hat:
 
-| Feld                    | Bedeutung                                                                                                                                                                                                                                                                                                                                                   |
-| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`                    | auf dem Gerät erzeugt (UUID v7) oder **deterministisch** bei „einmal pro Tag“: `w:2026-10-07` (Gewicht), `n:…` (Notiz), `g:…` (Ziel ab Datum), `s:…` (Schritte), `dm:<Datum>:<Index>` (Mahlzeit ohne eigene Id, siehe unten), `p:<kind>:<ref>` (Pin, `pinId`), `sc:<Eintrag>` (Haken auf einer Einkaufsliste, `shoppingCheckId`), `profile` (Einstellungen) |
-| `updatedAt`             | Epoch-ms der letzten lokalen Änderung, streng monoton je Datensatz (`nextVersion`)                                                                                                                                                                                                                                                                          |
-| `deleted`               | Soft-Delete („Grabstein“), damit Löschungen synchronisieren                                                                                                                                                                                                                                                                                                 |
-| `user_id`, `change_seq` | nur serverseitig: Besitzer und Cursor (globale Sequenz `sync_seq`)                                                                                                                                                                                                                                                                                          |
+| Feld                    | Bedeutung                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`                    | auf dem Gerät erzeugt (UUID v7) oder **deterministisch** bei „einmal pro Tag“: `w:2026-10-07` (Gewicht), `n:…` (Notiz), `g:…` (Ziel ab Datum), `s:…` (Schritte), `dm:<Datum>:<Index>` (Mahlzeit ohne eigene Id, siehe unten), `p:<kind>:<ref>` (Pin, `pinId`), `sc:<Eintrag>` (Haken auf einer Einkaufsliste, `shoppingCheckId`), `ts:…` und `tr:…` (Termin und Übung im Trainingsplan, siehe unten), `profile` (Einstellungen) |
+| `updatedAt`             | Epoch-ms der letzten lokalen Änderung, streng monoton je Datensatz (`nextVersion`)                                                                                                                                                                                                                                                                                                                                              |
+| `deleted`               | Soft-Delete („Grabstein“), damit Löschungen synchronisieren                                                                                                                                                                                                                                                                                                                                                                     |
+| `user_id`, `change_seq` | nur serverseitig: Besitzer und Cursor (globale Sequenz `sync_seq`)                                                                                                                                                                                                                                                                                                                                                              |
 
 **JSON-Sicherung** („Daten & Sync“, `apps/web/src/db/backup.ts`): „Wiederherstellen“ holt nur Fehlendes
 zurück. Die Seite synchronisiert vorher (ohne Server kein Einspielen), dann geht jeder Datensatz der
@@ -290,6 +290,59 @@ stehen in [`features/plan.md`](features/plan.md); geschrieben wird nur in `apps/
 - **Zurück auf ein Image davor**: nur eine neue Tabelle und eine nullbare Spalte, beide Datenbanken bleiben nutzbar. Ein Gerät, in
   dessen Outbox noch Planeinträge warten, synchronisiert erst wieder mit einem neuen Image; nichts geht verloren.
 
+## Trainingsplan
+
+Migration `0037`, Dexie v13. Vier Tabellen; Felder und Grenzen stehen in `packages/shared/src/schemas.ts`, die Fachregeln in
+`packages/shared/src/trainingPlan.ts` und `trainingClock.ts`.
+
+| Tabelle            | Ein Datensatz je                       | Kennung                                                                          |
+| ------------------ | -------------------------------------- | -------------------------------------------------------------------------------- |
+| `trainingPlans`    | Plan mit Einheiten, Übungen und Ablauf | UUID v7                                                                          |
+| `trainingSessions` | Termin mit Uhr und Dauer               | `ts:<Einheit>:<Datum des Beginns>:<n>` (`freeSessionId`)                         |
+| `trainingRows`     | Termin und Übung, mit allen Sätzen     | `tr:<Termin ohne ts:>:<Übung>` (`trainingRowId`, `requiredId`)                   |
+| `trainingChanges`  | ersetzter Wert eines Termins           | UUID v7, vom Sync geschrieben `tl:<Zeile oder Termin>:<Stelle>:<Schreibvorgang>` |
+
+Beginnen zwei Geräte offline am selben Tag dieselbe Einheit, treffen sie sich in einem Termin; der Tagebucheintrag `te:<Termin ohne
+ts:>` (`sessionEntryId`) kann deshalb nie doppelt entstehen. Das Datum eines Termins darf sich ändern, seine Kennung nicht.
+
+**Kein Wert eines Trainings geht still verloren.** Reines Last-Write-Wins wirft die unterlegene Fassung weg, und niemand erfährt
+davon: `push` überschreibt die Zeile auf dem Server, der Pull ersetzt sie auf dem Gerät. Für `trainingSessions` und `trainingRows` tritt deshalb
+`mergeTraining` (`packages/shared/src/trainingMerge.ts`) an die Stelle des bloßen Überschreibens. Dafür trägt jeder Datensatz, was
+`stampTraining` bei jedem Schreiben setzt:
+
+- `seen`: je Gerät der letzte Schreibvorgang, auf dem diese Fassung aufbaut (ein Versionsvektor, höchstens 20 Geräte). Das Gerät ist eine
+  zufällige Kennung aus 8 Zeichen in derselben Datenbank wie die Datensätze.
+- `marks`: je Teil des Datensatzes (jeder Satz, der Ersatz, „weggelassen“, Uhr, Datum, Zustand, …) der Schreibvorgang, aus dem er stammt,
+  `<Gerät>:<Zeit zur Basis 36>`; `*` gilt für alle Teile ohne eigene Marke.
+
+Die Regeln:
+
+1. Hat eine Fassung alles gesehen, was in der anderen steckt, folgt sie ihr einfach und gilt unverändert. Das ist der Normalfall, auch
+   für „Rückgängig“ und für entfernte Sätze. Hat sie dabei wegen einer verstellten Uhr die kleinere Version, gilt sie trotzdem.
+2. Sonst wird Teil für Teil entschieden: Es gilt der Teil, der den anderen kannte. Häkchen in verschiedenen Sätzen bleiben also beide.
+3. Kannte keiner den anderen, gilt: gemacht vor getippt vor „vom Beenden eingesetzt“ (`auto`) vor leer, danach der spätere. Was unterliegt
+   und von einer Person stammt, wird ein Datensatz `trainingChanges` mit `lost: true`, auch bei offenen Terminen.
+4. Ein anderswo gemachter Satz hebt „weggelassen“ auf; Eingetragenes macht eine entfernte Zeile wieder lebendig. Zeigt die Zeile danach
+   eine andere Übung als die, in der ein Gerät Werte eingetragen hat, liegt dessen ganze Zeile als Änderung (`kind: 'row'`) bereit.
+5. Ein beendeter Termin bleibt beendet, wenn das andere Gerät davon nichts wusste und nur die Uhr bedient hat. Dessen Verlauf liegt als
+   Änderung (`kind: 'time'`) bereit. Ein gelöschter Termin bleibt gelöscht; was anderswo darin geändert wurde, kommt beim
+   Wiederherstellen mit.
+
+Das Ergebnis hängt nicht davon ab, wer zuerst ankommt und wer zusammenführt: Es ist überall derselbe Datensatz mit einer Version, die
+1 ms neuer ist als beide, und die Änderungen haben dieselben Kennungen. Ihr `updatedAt` ist der Zeitpunkt der unterlegenen Eingabe;
+eine schon gelöschte oder zurückgenommene Änderung lebt deshalb nicht wieder auf. Gespeichert wird sie nur, wenn es ihre Kennung noch nicht gibt.
+
+**Warum so**: Eine feinere Aufteilung (ein Datensatz je Satz) hilft nicht, denn auch zwei Fassungen desselben Satzes verlieren eine. Ob
+etwas verloren geht oder nur ordentlich geändert wurde, sieht man einer Fassung ohne `seen` nicht an: Jede gewöhnliche zweite Änderung
+sähe aus wie ein Konflikt.
+
+**Wo zusammengeführt wird** (dieselben Stellen wie bei Gewicht und Aussehen): `push` auf dem Server, der Pull, `importRecord`. Gestempelt wird
+in `writeRecord`, also bei jedem Schreiben am Gerät.
+
+**Grenzen**: Ohne `seen` gilt Last-Write-Wins. Zwei Geräte mit derselben Gerätekennung (eine kopierte Browser-Datenbank) erkennen einander
+nicht. `trainingPlans` bleibt bei Last-Write-Wins: Ändern zwei Geräte offline denselben Plan, gilt der spätere ganz; Werte stehen darin
+keine. Lehnt der Server einen Datensatz ab, gilt dasselbe wie überall (Liste in „Daten & Sync“).
+
 ## Einkaufslisten
 
 Fünf Tabellen (Migrationen `0029` und `0031`, Dexie v10, Index v11): `shoppingLists` (`name`, `position`, `purgedAt`), `shoppingGroups` (`listId`,
@@ -495,6 +548,8 @@ Die Hauswartung löscht Bilder, die 30 Tage nach dem Hochladen kein Foto mit `pu
 ## Tests
 
 - `packages/shared/test/sync.test.ts`: LWW-Regel, Gleichstand, Grabsteine
+- `packages/shared/test/training-merge.test.ts`: zwei und drei Geräte am selben Termin, jede Regel und zufällige Reihenfolgen;
+  `training-plan.test.ts` und `training-clock.test.ts`: die Fachregeln des Trainingsplans
 - `packages/shared/test/weight-history.test.ts`: frühere Werte eines Gewichts, jede Regel
 - `apps/api/test/sync.test.ts`: Server: Round-Trip aller Tabellen, Nutzer-Isolation, LWW, Paging über
   Tabellen, ungültige Datensätze, deterministische IDs, Epoche und `reset`
