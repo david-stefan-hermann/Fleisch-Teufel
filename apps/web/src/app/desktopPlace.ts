@@ -9,6 +9,7 @@ import { SETTINGS_TILES } from './settingsPlace';
 export const PHONE_TWIN = {
   '/overview': '/',
   '/plan': '/',
+  '/training-plan': '/trainings',
   '/analysis': '/reports',
   '/nutrients': '/reports',
   '/weight': '/progress',

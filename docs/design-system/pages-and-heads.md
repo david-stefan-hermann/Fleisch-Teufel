@@ -117,7 +117,7 @@ closes it and nothing else (the click of that tap does not reach the row below, 
 
 ### Two or more actions in a head (page head, card head)
 
-`HeadMenu` (`components/HeadMenu.tsx`): one ⋯ with the items in one kind order (`HEAD_MENU_ORDER`: undo, redo, add, yesterday, paste, restore, refresh, edit, copy, save, pin, ai, arrange, view, then a separator and the red destructive item last), one icon
+`HeadMenu` (`components/HeadMenu.tsx`; `size="row"` is the 28 px ⋯ beside a line of a table, `open` with `onOpenChange` lets a right click open it): one ⋯ with the items in one kind order (`HEAD_MENU_ORDER`: undo, redo, add, yesterday, paste, restore, refresh, edit, copy, save, pin, ai, arrange, view, then a separator and the red destructive item last), one icon
 per kind, pin as an item ("Anpinnen" / "Lösen" from a `SwipePin`), an item with `dialog` opens it (`NameDialog`,
 `ReanalyzeDialog`, `ConfirmDialog`), an item with `link` is a real link to a page (preloaded on intent; the add
 items of the diary heads), `{ kind: 'save', save: SaveRule }` becomes the save items of the one save rule

@@ -183,3 +183,15 @@ it('ticks with a round checkbox outside the tab order', () => {
   fireEvent.click(box);
   expect(change).toHaveBeenCalledWith(true);
 });
+
+it('a read only cell takes no typing and still counts for the width', () => {
+  const commit = vi.fn();
+  render(<SheetCell label="alt" value="40" clean={digits} onCommit={commit} readOnly />);
+  const field = screen.getByLabelText<HTMLInputElement>('alt');
+  expect(field.readOnly).toBe(true);
+  expect(field.dataset.beside).toBe('8');
+  fireEvent.focus(field);
+  fireEvent.keyDown(field, { key: '5' });
+  fireEvent.blur(field);
+  expect(commit).not.toHaveBeenCalled();
+});

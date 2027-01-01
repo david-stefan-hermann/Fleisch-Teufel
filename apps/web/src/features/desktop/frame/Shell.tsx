@@ -29,6 +29,8 @@ import { useShellLayers } from './ShellLayers';
 import { skipLeftEntries } from './windowEntry';
 // The history knows the choices of the photo pages before one shows.
 import '../photos/state';
+import '../trainingPlan/state';
+import { NavClock } from '../trainingPlan/NavClock';
 
 /** From this window width on the navigation shows its names, unless it is folded. */
 const WIDE = '(min-width: 1400px)';
@@ -187,6 +189,7 @@ function Navigation({
           icon={p.icon}
           narrow={narrow}
           active={p === active}
+          end={p.path === '/training-plan' ? <NavClock /> : undefined}
         />
       ));
   return (

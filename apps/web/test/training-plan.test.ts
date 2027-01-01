@@ -161,6 +161,13 @@ describe('the column of today', () => {
     await tp.swapExercise(db, ref, ex[0]!, null);
     expect(await cells()).toEqual({ '1': '40x10!' });
   });
+  it('an exercise that counts as left out by its x gets empty sets when taken in again, while open too', async () => {
+    const ref = day(TODAY);
+    await tp.typeSet(db, ref, ex[0]!, '1', { l: 'x', r: 'x' });
+    await tp.typeSet(db, ref, ex[0]!, '2', { l: 'x', r: 'x' });
+    await tp.skipExercise(db, ref, ex[0]!, false);
+    expect(await cells()).toEqual({});
+  });
   it('an exercise only for today comes after the others and can be taken away', async () => {
     const { change, exerciseId } = await tp.addExercise(db, day(TODAY), {
       ...{ name: 'Plank', sets: 2, from: 30, to: 60, seconds: true },

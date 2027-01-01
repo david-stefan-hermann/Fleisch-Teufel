@@ -258,6 +258,14 @@ export const routes = {
     ...onDesktop('/overview'),
     component: lazyRouteComponent(() => import('@/features/desktop/overview/OverviewPage'), 'OverviewPage'),
   }),
+  trainingPlan: createRoute({
+    ...r('/training-plan'),
+    ...onDesktop('/training-plan'),
+    component: lazyRouteComponent(
+      () => import('@/features/desktop/trainingPlan/TrainingPlanPage'),
+      'TrainingPlanPage',
+    ),
+  }),
   plan: createRoute({
     ...r('/plan'),
     // Not `date`: that is the day "Eintragen" logs into.

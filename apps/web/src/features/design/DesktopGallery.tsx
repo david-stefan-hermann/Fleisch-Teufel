@@ -58,6 +58,7 @@ import {
   SumRow,
   WideRow,
 } from '@/components/desktop/PickTable';
+import { DropButton } from '@/components/desktop/DropButton';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/desktop/Popover';
 import { RankBars } from '@/components/desktop/RankBars';
 import { Exercise3D } from '@/components/desktop/Exercise3D';
@@ -792,6 +793,9 @@ function TrainingSheetDemo() {
   );
   return (
     <DashCard span={12} title="Trainingsplan">
+      <Block name="DropButton" use="Knopf mit Pfeil, der eine Auswahl oder Fläche öffnet">
+        <DropButton variant="outline">Verlauf</DropButton>
+      </Block>
       <Block name="StepTabs" use="Ein Ablauf als Reiter mit zwei Zeilen, Marke und Pause">
         <StepTabs
           label="Ablauf"

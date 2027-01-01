@@ -10,6 +10,7 @@
  * Free of `@/` aliases on purpose (the API test suite imports `db/*`).
  */
 import {
+  allOut,
   closeSession,
   CYCLE_REST,
   effectiveSession,
@@ -444,8 +445,8 @@ export const changeSets = (db: UserDb, ref: SessionRef, exerciseId: string, by: 
   });
 
 /**
- * Leaves an exercise out, or takes it back in. Its sets keep what was entered. In a finished session also one that counts
- * as left out because no set was done gets its sets back, empty.
+ * Leaves an exercise out, or takes it back in. Its sets keep what was entered. One that counts as left out because of its
+ * x alone (in a finished session: because no set was done) gets those sets back, empty.
  */
 export const skipExercise = (
   db: UserDb,
@@ -454,7 +455,7 @@ export const skipExercise = (
   skipped: boolean,
 ): Promise<Change> =>
   editRow(db, ref, exerciseId, ({ row, done }) => {
-    if (skipped || !done) return { ...row, skipped };
+    if (skipped || (!done && (row.skipped || !allOut(shownSets(row).sets)))) return { ...row, skipped };
     const sets = Object.entries(shownSets(row).sets).filter(([, c]) => c.l !== 'x' || c.r !== 'x');
     return withSets({ ...row, skipped }, Object.fromEntries(sets));
   });

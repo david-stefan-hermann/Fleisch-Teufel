@@ -40,6 +40,7 @@ describe('a page only the desktop variant has', () => {
   it.each([
     ['/overview', '/'],
     ['/plan', '/'],
+    ['/training-plan', '/trainings'],
     ['/analysis', '/reports'],
     ['/weight', '/progress'],
     ['/glucose', '/settings/glucose'],

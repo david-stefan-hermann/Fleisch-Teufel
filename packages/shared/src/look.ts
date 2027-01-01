@@ -117,6 +117,7 @@ const KNOWN: Record<string, (v: unknown) => boolean> = {
   'app.assistantSkin': (v) => typeof v === 'string' && /^[\w-]{1,64}$/.test(v),
   'app.assistantSize': oneOf('small', 'medium', 'large'),
   'desk.nav.closed': isBool,
+  'desk.trainingPlan.active': isText(60),
   'desk.overview.hidden': isList(MAX_LOOK_ENTRIES, isText(40)),
   'desk.meals.basis': oneOf('100', 'portion', 'kcal'),
   'desk.foods.basis': oneOf('100', 'portion', 'kcal'),

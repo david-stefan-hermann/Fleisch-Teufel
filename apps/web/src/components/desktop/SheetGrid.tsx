@@ -171,6 +171,7 @@ export function SheetCell({
   was,
   pale = false,
   done = false,
+  readOnly = false,
   onCommit,
   onEnter,
 }: {
@@ -190,6 +191,8 @@ export function SheetCell({
   /** Filled from the last time and not touched yet. */
   pale?: boolean;
   done?: boolean;
+  /** Only shows: the same place and width, nothing to type. */
+  readOnly?: boolean;
   onCommit: (value: string) => void;
   /** With what was typed, null when nothing was. Without it Enter only saves. */
   onEnter?: (value: string | null) => void;
@@ -211,7 +214,7 @@ export function SheetCell({
     el.setSelectionRange(el.value.length, el.value.length);
   };
   const shown = text ?? (format ? format(value) : value);
-  const typed = () => (typing.current === null ? null : clean(typing.current));
+  const typed = () => (typing.current === null || readOnly ? null : clean(typing.current));
   const commit = () => {
     const v = typed();
     setText(null);
@@ -289,6 +292,7 @@ export function SheetCell({
         data-beside={trend ? 14 : band ? 22 : 8}
         aria-label={label}
         value={shown}
+        readOnly={readOnly}
         tabIndex={past ? -1 : undefined}
         autoComplete="off"
         inputMode={numeric ? 'numeric' : 'text'}

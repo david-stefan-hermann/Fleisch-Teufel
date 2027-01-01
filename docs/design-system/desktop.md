@@ -85,6 +85,9 @@ which also builds the series; weeks and months are blocks counted back from the 
 `Popover`, `PopoverTrigger`, `PopoverContent`, `PopoverAnchor` (`Popover.tsx`), looks of the dropdown menu. Actions
 belong in a `HeadMenu`, forms in a `Dialog`.
 
+`DropButton` (`DropButton.tsx`): words and a chevron, the trigger of a `DropdownMenu` (a pick with actions, as the
+plan of the training plan) or a `Popover`. Never a chevron put together on a page.
+
 ### A figure with its course
 
 `StatTile` (`StatTile.tsx`): value, change and value before, small chart; the whole tile opens its page. A goal with
@@ -159,7 +162,7 @@ roll under them; head and foot stay at the top and bottom. Data in `blocks` (an 
 `lines`, `today` and `past` per line, or one merged text). Every value column is as wide as its longest content. It
 takes the height of its place (`min-h-0` in a `FillCard`). In its cells only `SheetCell` and `SheetTick`; `SheetCell`
 behaves like a spreadsheet (reached, the first digit replaces; second click sets the cursor; arrows walk; Enter or
-leaving saves, Esc takes back). The date of a day is a `SheetDate` (the trigger of a `Popover` with `DateMenu`, `marked`
+leaving saves, Esc takes back; `readOnly` shows a value in the same place and width). The date of a day is a `SheetDate` (the trigger of a `Popover` with `DateMenu`, `marked`
 for the days with a training), its ⋯ a `HeadMenu` in `menu`. `BandDot` also shows a band in a text. Never a `<table>`,
 an `input` or a round tick of a page's own.
 
