@@ -130,12 +130,13 @@ function GoalsForm({
   const weekDays = perDay ? days : uniformWeek(days[0]!);
   const formTargets = targetsKey(weekDays, micros);
   const targetsChanged = formTargets !== savedTargets;
-  const savedKey = JSON.stringify([initialPlan, savedTargets]);
-  const formKey = JSON.stringify([plan, formTargets]);
-  const planChanged = JSON.stringify(plan) !== JSON.stringify(initialPlan);
+  const savedPlan = JSON.stringify(initialPlan);
+  const formPlan = JSON.stringify(plan);
+  const planChanged = formPlan !== savedPlan;
   const inCard = useInPageCard();
-  useFollowStored(savedKey, formKey, () => {
-    setPlan(initialPlan);
+  // Each on its own: a changed macro plan must not hold back (and then overwrite) targets set on another device.
+  useFollowStored(savedPlan, formPlan, () => setPlan(initialPlan));
+  useFollowStored(savedTargets, formTargets, () => {
     setDays(savedDays);
     setPerDay(differ(savedDays));
     setMicros(current?.micros ?? {});
@@ -151,7 +152,7 @@ function GoalsForm({
       );
   const setBody = (patch: Partial<BodyFields>) => setEdits((e) => ({ ...e, ...patch }));
   const targetWeightError = inCard ? null : rangeError(body.targetWeightKg, LIMITS.targetWeightKg, 'kg');
-  const dirty = formKey !== savedKey || Object.keys(bodyPatch).length > 0;
+  const dirty = planChanged || targetsChanged || Object.keys(bodyPatch).length > 0;
   const { blocker, close } = useSettingsForm(dirty, '/more');
 
   const idx = perDay ? selected : 0;
