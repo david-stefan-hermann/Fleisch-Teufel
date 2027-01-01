@@ -125,8 +125,25 @@ function clean<T extends Record<string, unknown>>(o: T): Opt<T> {
 
 // ---------------------------------------------------------------- layout
 
+/** Files dragged from the computer onto a page of the desktop variant: a file of its own, which a phone never loads. */
+const FileDropLayer = lazy(() =>
+  import('@/components/desktop/FileDropLayer').then((m) => ({ default: m.FileDropLayer })),
+);
+
 function RootLayout() {
-  return <Outlet />;
+  const desktop = useDesktop();
+  // A page in a window has a router of its own, the browser window only one layer.
+  const inside = useInPhoneWindow();
+  return (
+    <>
+      <Outlet />
+      {desktop && !inside && (
+        <Suspense>
+          <FileDropLayer />
+        </Suspense>
+      )}
+    </>
+  );
 }
 
 /** The frame of the desktop variant: a file of its own, which a phone never loads. */

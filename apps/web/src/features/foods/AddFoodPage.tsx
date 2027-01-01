@@ -34,6 +34,7 @@ import { SavedPicture } from '@/components/SavedPicture';
 import { EmptyState, ListHeading, Page } from '@/components/Page';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/Spinner';
+import { FileDrop } from '@/components/FileDrop';
 import { warmUpCamera } from '@/components/cameraWarmup';
 import { SearchScopeTabs } from '@/components/SearchScopeTabs';
 import { addFoodsToDraft, addFoodToDraft } from '@/db/aiDraft';
@@ -485,23 +486,26 @@ export function AddFoodPage() {
             </Link>
           </Button>
           {ai !== 'off' && !forRow && (
-            <Button
-              variant="outline"
-              size="lg"
-              disabled={ai !== 'on'}
-              aria-label={
-                ai === 'offline'
-                  ? `${hasCamera ? 'Foto aufnehmen' : 'Aus Mediathek'} (nur online)`
-                  : undefined
-              }
-              onClick={() => {
-                warmUpCamera();
-                setPhotoOpen(true);
-              }}
-            >
-              {hasCamera ? <IconCamera aria-hidden /> : <IconLibrary aria-hidden />}
-              {hasCamera ? 'Foto aufnehmen' : 'Aus Mediathek'}
-            </Button>
+            <>
+              <FileDrop multiple disabled={ai !== 'on'} opens={() => setPhotoOpen(true)} />
+              <Button
+                variant="outline"
+                size="lg"
+                disabled={ai !== 'on'}
+                aria-label={
+                  ai === 'offline'
+                    ? `${hasCamera ? 'Foto aufnehmen' : 'Aus Mediathek'} (nur online)`
+                    : undefined
+                }
+                onClick={() => {
+                  warmUpCamera();
+                  setPhotoOpen(true);
+                }}
+              >
+                {hasCamera ? <IconCamera aria-hidden /> : <IconLibrary aria-hidden />}
+                {hasCamera ? 'Foto aufnehmen' : 'Aus Mediathek'}
+              </Button>
+            </>
           )}
         </div>
       )}

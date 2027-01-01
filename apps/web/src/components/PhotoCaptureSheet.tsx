@@ -154,7 +154,13 @@ export function PhotoCaptureSheet({
         </Button>
       }
     >
-      <FileInput ref={library} accept="image/*" multiple onFiles={(files) => void add(files)} />
+      <FileInput
+        ref={library}
+        accept="image/*"
+        multiple
+        disabled={busy || full}
+        onFiles={(files) => void add(files)}
+      />
       {camError ? (
         <div className={hasCamera ? 'relative min-h-[28rem]' : 'relative min-h-32'}>
           <CameraUnavailable

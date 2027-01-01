@@ -1,6 +1,7 @@
 import { MAX_ANALYSIS_PHOTOS } from '@ft/shared';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { useDb } from '@/app/session';
+import { FileDrop } from '@/components/FileDrop';
 import { IconCamera, IconLibrary } from '@/components/icons';
 import { PhotoCaptureSheet } from '@/components/PhotoCaptureSheet';
 import { PhotoStrip } from '@/components/PhotoStrip';
@@ -107,13 +108,16 @@ export function GroupPhotos({
           </PhotoStrip>
         </div>
       ) : (
-        <DashedAddButton
-          className="mb-4"
-          icon={<AddIcon className="size-4 shrink-0" aria-hidden />}
-          onClick={() => photos.openSheet()}
-        >
-          {addLabel}
-        </DashedAddButton>
+        <>
+          <FileDrop multiple opens={() => photos.openSheet()} />
+          <DashedAddButton
+            className="mb-4"
+            icon={<AddIcon className="size-4 shrink-0" aria-hidden />}
+            onClick={() => photos.openSheet()}
+          >
+            {addLabel}
+          </DashedAddButton>
+        </>
       )}
       {sheet && (
         <PhotoCaptureSheet

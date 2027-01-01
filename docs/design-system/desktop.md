@@ -161,12 +161,28 @@ nothing is marked by holding, `scroller: document.scrollingElement` with `covere
 Ctrl makes a copy, `always`), `onAim` for a preview. Marks: `data-drag-source` on what goes, `data-drop` on
 the target, `data-insert="before" | "end"` at the place. Never an own drag picture or overlay.
 
-### Files dragged onto a page
+### Photos dragged from the computer
 
-`FileDrop` (`FileDrop.tsx`): a page with one use for files takes them anywhere on the window; the drop state (primary
-tint and frame, `label` in the middle, three words, no explanation) shows only while files are over it. Nothing is
-taken while a dialog or window is open, and no dropped file opens in the browser. The page keeps its button for the
-same files: dragging is a second way, through the same function. Never `onDrop` or `dataTransfer` in a page.
+Every place where a photo can be picked from the library takes image files dragged from the computer too, the same way as
+its button: same function, same limit, same errors. A `FileInput` for images is such a place by itself. A button without
+one gets a `FileDrop` (`components/FileDrop.tsx`) beside it: `onFiles`, or `opens` when the button only opens a step (a
+page, a sheet); the first library field that appears in that step gets the files. `PhotoStrip` has one for its "+".
+`disabled` is that of the button.
+
+One rule decides who takes a drop (`components/dropPlaces.ts`); it is the same on every page:
+
+1. Only the topmost window, dialog or sheet counts, without one the page (with a phone page beside it). If it has no
+   place, nothing is taken, and nothing below takes it. A `Popover` is no window.
+2. Its one place takes files dropped anywhere on the window. Of several the one under the pointer takes them (its area is
+   the element around the `FileInput` or `FileDrop`), beside them none does.
+3. A place for one photo takes the first image. What is no image is refused in one toast (`lib/imageFiles.ts`), the images
+   of the same drop are taken. A place whose button is locked takes nothing.
+
+`FileDropLayer` (`FileDropLayer.tsx`) listens, once in the app and only in the desktop variant, and draws the drop state:
+primary tint and frame around what takes the files, "Foto hier ablegen" or "Fotos hier ablegen". No dropped file opens in
+the browser, also where nothing takes it. Dropping never starts an analysis that picking would not start.
+
+**Never:** `onDrop` or `dataTransfer` for files in a page, a second listener, a drop without a button for the same files
 
 ### A calendar that rolls in a tile
 

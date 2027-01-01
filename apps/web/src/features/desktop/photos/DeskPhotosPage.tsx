@@ -29,7 +29,7 @@ import { fmt0, fmt1, fmtDate, fmtPhotoWhen, fmtWeekdayShort } from '@/lib/format
 import { notify } from '@/lib/notify';
 import { DeskGate } from '../data/deskData';
 import { PhotoWindow } from '../shared/PhotoWindow';
-import { NoPhotos, PhotoDrop, PoseChoice, usePhotoData, usePose, type PhotoData } from './parts';
+import { NoPhotos, PoseChoice, usePhotoData, usePose, type PhotoData } from './parts';
 import { ofPose, ratioOf } from './series';
 import { photoPair, photoPose, photoView, refOf } from './state';
 
@@ -59,7 +59,6 @@ export function DeskPhotosPage() {
         </>
       }
     >
-      <PhotoDrop onPick={showAll} />
       <DeskGate>
         <Content />
       </DeskGate>

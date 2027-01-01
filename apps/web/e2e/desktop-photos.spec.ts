@@ -1,35 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
 import { createAccount } from './account';
 import { deskAccount, navLink, toast } from './deskAccount';
+import { dragFiles, pictures } from './dropFiles';
 
 test.use({ viewport: { width: 1440, height: 900 } });
-
-/** Artificial pictures: a plain area with a number. */
-async function pictures(page: Page, count: number) {
-  const urls = await page.evaluate(
-    (n) =>
-      Array.from({ length: n }, (_, i) => {
-        const canvas = document.createElement('canvas');
-        canvas.width = 600;
-        canvas.height = 800;
-        const g = canvas.getContext('2d')!;
-        g.fillStyle = `hsl(${i * 70} 50% 45%)`;
-        g.fillRect(0, 0, 600, 800);
-        g.fillStyle = 'white';
-        g.font = '200px sans-serif';
-        g.fillText(String(i + 1), 220, 450);
-        return canvas.toDataURL('image/jpeg', 0.8);
-      }),
-    count,
-  );
-  return urls.map((url, i) => ({
-    name: `bild-${i + 1}.jpg`,
-    mimeType: 'image/jpeg',
-    buffer: Buffer.from(url.split(',')[1]!, 'base64'),
-    // Days apart, so the comparison has two of them.
-    lastModified: Date.now() - (count - i) * 86_400_000,
-  }));
-}
 
 async function upload(page: Page, count: number) {
   const files = await pictures(page, count);
@@ -157,30 +131,6 @@ test('comparison and time lapse: two chosen photos, no ids in the address, narro
   await expect(page).toHaveURL((url) => url.pathname === '/progress/photos');
   await expect(page.getByRole('heading', { level: 1, name: 'Fotos' })).toBeVisible();
 });
-
-/** Files dragged in from outside: a real `DataTransfer` with `File` objects, fired on the page. */
-async function dragFiles(page: Page, count: number, extra: string[] = []) {
-  const files = await pictures(page, count);
-  return page.evaluateHandle(
-    ({ list, names }) => {
-      const data = new DataTransfer();
-      for (const f of list) {
-        const bytes = Uint8Array.from(atob(f.data), (c) => c.charCodeAt(0));
-        data.items.add(new File([bytes], f.name, { type: 'image/jpeg', lastModified: f.lastModified }));
-      }
-      for (const name of names) data.items.add(new File(['x'], name, { type: 'text/plain' }));
-      return data;
-    },
-    {
-      list: files.map((f) => ({
-        name: f.name,
-        data: f.buffer.toString('base64'),
-        lastModified: f.lastModified,
-      })),
-      names: extra,
-    },
-  );
-}
 
 test('photos dragged onto either photo page are uploaded, what is no image is refused', async ({ page }) => {
   await deskAccount(page, 0);

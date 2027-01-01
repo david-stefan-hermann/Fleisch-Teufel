@@ -19,7 +19,7 @@ import { useSelectionBack } from '@/hooks/useSelectionBack';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { fmt1, fmtPhotoWhen, fmtWeekdayDot } from '@/lib/format';
 import { useProgressPhotos, useSavedStates, useTrendOn } from './hooks';
-import { revealItem, SavedBadge } from './parts';
+import { ProgressDrop, revealItem, SavedBadge } from './parts';
 import { PhotoTimeDialog } from './PhotoTimeDialog';
 import { usePressSelect } from './pressSelect';
 import { ProgressImage } from './ProgressImage';
@@ -124,9 +124,12 @@ export function PhotosPage() {
             }}
           />
         ) : (
-          <Button size="lg" onClick={() => pickProgressPhotos(db)}>
-            Fotos hochladen
-          </Button>
+          <>
+            <ProgressDrop />
+            <Button size="lg" onClick={() => pickProgressPhotos(db)}>
+              Fotos hochladen
+            </Button>
+          </>
         )
       }
     >
