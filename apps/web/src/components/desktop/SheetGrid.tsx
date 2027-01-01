@@ -118,7 +118,7 @@ const corner = (
   />
 );
 
-/** The date of an earlier day as the button of its column head. `was`: the date before it was changed. */
+/** A value of a whole earlier day as a button: its date in the head, its duration at the foot. `was`: before its change. */
 export function SheetDate({
   className,
   was,

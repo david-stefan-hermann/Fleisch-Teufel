@@ -64,7 +64,7 @@ page derives from the past is cached per list of it (`once` in `sheetModel.ts`).
 - "Training": `StepTabs` of the cycle, the clock with "Verlauf" (the events, editable, pauses added afterwards), and
   the `SheetGrid` ([`../design-system/desktop.md`](../design-system/desktop.md), "A training sheet"): fixed columns up to
   today, earlier days to the right, newest first. Left column of a date: tap opens the app's calendar, ⋯ and right click
-  give duration and clock, go on, delete. Earlier values are changed in place; a changed cell has a corner.
+  give go on and delete; a tap on the duration at the foot opens duration and clock. Earlier values are changed in place; a changed cell has a corner.
 - "Plan": units as columns, exercises and units moved by dragging, a dialog per exercise, removed units come back.
 - Windows of an exercise: figure in 3D left, right the history of working sets (the last eight) and the best weight,
   or the search of the collection. Centred (`place="center"`).

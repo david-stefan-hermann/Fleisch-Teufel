@@ -74,7 +74,8 @@ const short = (day: string) => `${day.slice(8)}.${day.slice(5, 7)}.`;
 const heads = (page: Page) => sheet(page).locator('th[data-day]');
 const menuOf = (page: Page, day: string) =>
   sheet(page).getByRole('button', { name: `Aktionen für ${short(day)}` });
-const duration = (page: Page, day: string) => field(page, `Dauer am ${short(day)} in Minuten`);
+const duration = (page: Page, day: string) =>
+  sheet(page).getByRole('button', { name: `Dauer am ${short(day)}` });
 
 async function open(page: Page) {
   await deskAccount(page, null);
@@ -103,9 +104,25 @@ const typeInto = async (page: Page, target: ReturnType<typeof field>, value: str
   await target.blur();
 };
 
+/** A tap on the minutes at the foot opens their window. */
+const setDuration = async (page: Page, day: string, minutes: string) => {
+  await duration(page, day).click();
+  const dialog = page.getByRole('dialog');
+  await typeInto(page, dialog.getByLabel(`Dauer am ${short(day)} in Minuten`), minutes);
+  await dialog.getByRole('button', { name: 'Fertig' }).click();
+  await expect(duration(page, day)).toHaveText(`${minutes} min`);
+};
+
 test('goes on with a training taken over and finishes it at its date', async ({ page }) => {
   const { day, session } = await open(page);
+  const middle = async (l: ReturnType<typeof field>) => {
+    const box = (await l.boundingBox())!;
+    return box.x + box.width / 2;
+  };
+  const foot = duration(page, day);
+  expect(Math.abs((await middle(foot)) - (await middle(foot.locator('xpath=ancestor::td'))))).toBeLessThan(1);
   await menuOf(page, day).click();
+  await expect(page.getByRole('menuitem')).toHaveText(['Weiter trainieren', 'Löschen']);
   await page.getByRole('menuitem', { name: 'Weiter trainieren' }).click();
   const today = sheet(page).locator('th[data-today-head]');
   await expect(today).toContainText(short(day));
@@ -114,7 +131,7 @@ test('goes on with a training taken over and finishes it at its date', async ({ 
   await page.getByRole('button', { name: 'Beenden' }).click();
   await expect(heads(page)).toHaveCount(1);
   await expect(field(page, `Rudern, Satz 2, ${short(day)}, Wiederholungen`)).toHaveValue('11');
-  await expect(duration(page, day)).toHaveValue('45');
+  await expect(duration(page, day)).toHaveText('45 min');
   await expect.poll(() => logged(page)).toEqual([[day, 45]]);
   expect((await entries(page))[0]!.id).toBe(sessionEntryId(session));
   await page.reload();
@@ -163,7 +180,7 @@ test('date, duration and deleting carry the diary entry along', async ({ page })
   await expect(heads(page)).toHaveCount(2);
   // Under a minute: no entry until a duration is typed.
   await expect.poll(() => logged(page)).toEqual([]);
-  await typeInto(page, duration(page, today), '30');
+  await setDuration(page, today, '30');
   await expect.poll(() => logged(page)).toEqual([[today, 30]]);
 
   await sheet(page)
@@ -173,11 +190,11 @@ test('date, duration and deleting carry the diary entry along', async ({ page })
   if (before.slice(0, 7) !== today.slice(0, 7))
     await calendar.getByRole('button', { name: 'Vorheriger Zeitraum' }).click();
   await calendar.locator(`[data-date="${before}"]`).click();
-  await expect(duration(page, before)).toHaveValue('30');
+  await expect(duration(page, before)).toHaveText('30 min');
   await expect.poll(() => logged(page)).toEqual([[before, 30]]);
-  await typeInto(page, duration(page, before), '0');
+  await setDuration(page, before, '0');
   await expect.poll(() => logged(page)).toEqual([]);
-  await typeInto(page, duration(page, before), '25');
+  await setDuration(page, before, '25');
   await expect.poll(() => logged(page)).toEqual([[before, 25]]);
 
   // A right click on the head opens the same menu as the ⋯.
@@ -214,13 +231,13 @@ test('what the phone does to the diary entry: the duration shows here, deleted t
   await page.keyboard.press('Enter');
   await page.getByRole('button', { name: 'Beenden' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Offen lassen' }).click();
-  await typeInto(page, duration(page, today), '51');
+  await setDuration(page, today, '51');
   await expect.poll(() => logged(page)).toEqual([[today, 51]]);
   const [entry] = await entries(page);
 
   await push(page, [{ table: 'exerciseEntries', data: { ...entry, minutes: 50, updatedAt: Date.now() } }]);
   await page.reload();
-  await expect(duration(page, today)).toHaveValue('50', { timeout: 30_000 });
+  await expect(duration(page, today)).toHaveText('50 min', { timeout: 30_000 });
   await push(page, [{ table: 'exerciseEntries', data: { ...entry, deleted: true, updatedAt: Date.now() } }]);
   await page.reload();
   await expect(field(page, `Rudern, Satz 1, ${short(today)}, Last`)).toHaveValue('40', { timeout: 30_000 });

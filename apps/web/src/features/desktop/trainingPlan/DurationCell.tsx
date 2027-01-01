@@ -1,11 +1,15 @@
 /** The duration of an earlier day: at the foot of its column and in the window of its clock. */
 import type { TrainingChange, TrainingSession } from '@ft/shared';
-import { SheetCell } from '@/components/desktop/SheetGrid';
-import { IconHistory } from '@/components/icons';
-import { Button } from '@/components/ui/button';
+import { SheetCell, SheetDate } from '@/components/desktop/SheetGrid';
 import { fmtDayDot, NO_VALUE } from '@/lib/format';
 
 const minutesText = (m: number | null | undefined) => (m == null ? 'ohne Dauer' : `${m} min`);
+
+/** The duration before its first change; undefined when it is the same. */
+function minutesBefore(session: TrainingSession, first?: TrainingChange): string | undefined {
+  const before = (first?.before as { minutes?: number | null } | undefined)?.minutes ?? null;
+  return first && before !== session.minutes ? minutesText(before) : undefined;
+}
 
 /** Minutes, typed as in the sheet; empty: none. */
 export function Minutes({
@@ -18,7 +22,6 @@ export function Minutes({
   first?: TrainingChange;
   onMinutes: (minutes: number | null) => void;
 }) {
-  const before = first && (first.before as { minutes?: number | null }).minutes;
   const value = session.minutes === null ? '' : String(session.minutes);
   return (
     <SheetCell
@@ -28,41 +31,32 @@ export function Minutes({
       suffix="min"
       clean={(t) => (/^\d{0,3}$/.test(t.trim()) ? t.trim() : null)}
       format={(v) => v || NO_VALUE}
-      was={first && (before ?? null) !== session.minutes ? minutesText(before) : undefined}
+      was={minutesBefore(session, first)}
       onCommit={(v) => v !== value && onMinutes(v === '' ? null : Number(v))}
     />
   );
 }
 
+/** A tap opens the window with the duration and the course of the clock. */
 export function DurationCell({
   session,
   first,
-  onMinutes,
-  onLog,
+  onOpen,
 }: {
   session: TrainingSession;
   first?: TrainingChange;
-  onMinutes: (minutes: number | null) => void;
-  onLog: () => void;
+  onOpen: () => void;
 }) {
   if (session.state !== 'done') return null;
+  const before = minutesBefore(session, first);
   return (
-    <span className="flex items-center justify-center gap-0.5">
-      {/* As wide as the button on the other side: the duration stands in the middle. */}
-      {!!session.log?.length && <span className="w-9 shrink-0" />}
-      <Minutes session={session} first={first} onMinutes={onMinutes} />
-      {!!session.log?.length && (
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          tabIndex={-1}
-          className="shrink-0 text-muted-foreground"
-          aria-label={`Timer-Verlauf ${fmtDayDot(session.date)}`}
-          onClick={onLog}
-        >
-          <IconHistory className="size-4" aria-hidden />
-        </Button>
-      )}
-    </span>
+    <SheetDate
+      aria-label={`Dauer am ${fmtDayDot(session.date)}: ${minutesText(session.minutes)}`}
+      aria-haspopup="dialog"
+      was={before}
+      onClick={onOpen}
+    >
+      {session.minutes === null ? NO_VALUE : `${session.minutes} min`}
+    </SheetDate>
   );
 }

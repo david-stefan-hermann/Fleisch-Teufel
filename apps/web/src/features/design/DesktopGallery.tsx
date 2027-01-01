@@ -845,7 +845,7 @@ function TrainingSheetDemo() {
                 ]}
               />
             ),
-            foot: '45 min',
+            foot: <SheetDate>45 min</SheetDate>,
           }))}
           foot="Dauer"
           fold={{

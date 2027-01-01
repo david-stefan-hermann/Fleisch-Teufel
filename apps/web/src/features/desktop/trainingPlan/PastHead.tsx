@@ -5,7 +5,7 @@ import { DateMenu } from '@/components/desktop/DateMenu';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/desktop/Popover';
 import { SheetDate } from '@/components/desktop/SheetGrid';
 import { HeadMenu, type HeadMenuItem } from '@/components/HeadMenu';
-import { IconHistory, IconPlay } from '@/components/icons';
+import { IconPlay } from '@/components/icons';
 import { fmtDayDot } from '@/lib/format';
 
 export function PastHead({
@@ -63,26 +63,18 @@ export function PastMenu({
   session,
   open,
   onOpenChange,
-  onLog,
   onResume,
   onDelete,
 }: {
   session: TrainingSession;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onLog: () => void;
   onResume: () => void;
   onDelete: () => void;
 }) {
-  // A second open session (two devices) has no duration to change and nothing to go on with.
+  // A second open session (two devices) has nothing to go on with.
   const done = session.state === 'done';
   const items: (HeadMenuItem | false)[] = [
-    done && {
-      kind: 'view',
-      icon: IconHistory,
-      label: 'Dauer und Timer-Verlauf',
-      onSelect: onLog,
-    },
     done && { kind: 'view', icon: IconPlay, label: 'Weiter trainieren', onSelect: onResume },
     { kind: 'destructive', label: 'Löschen', onSelect: onDelete },
   ];

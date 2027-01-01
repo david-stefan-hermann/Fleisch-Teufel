@@ -349,21 +349,13 @@ export function SheetTable({
                 session={s}
                 open={menu === key}
                 onOpenChange={(on) => setMenu(on ? key : null)}
-                onLog={() => setLogOf(s.id)}
                 onResume={() => resume(s.id)}
                 onDelete={() =>
                   write('Termin', () => tp.deleteSession(db, s.id), `Training vom ${onDay(s)} gelöscht`)
                 }
               />
             ),
-            foot: (
-              <DurationCell
-                session={s}
-                first={first?.get('time')}
-                onMinutes={(m) => setMinutes(s, m)}
-                onLog={() => setLogOf(s.id)}
-              />
-            ),
+            foot: <DurationCell session={s} first={first?.get('time')} onOpen={() => setLogOf(s.id)} />,
             onContextMenu: () => setMenu(key),
           };
         })}
