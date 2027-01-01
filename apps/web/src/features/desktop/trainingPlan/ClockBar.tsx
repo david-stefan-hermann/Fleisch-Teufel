@@ -122,8 +122,9 @@ export function ClockBar({
             Verlauf
           </DropButton>
         </PopoverTrigger>
-        <PopoverContent align="end" className="w-92" opener={() => button}>
+        <PopoverContent align="end" className="w-72" opener={() => button}>
           <ClockLog
+            name={unit.name || unit.code}
             log={log}
             lastSet={lastSet}
             date={shown?.session.date ?? today}

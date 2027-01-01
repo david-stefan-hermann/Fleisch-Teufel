@@ -1,18 +1,22 @@
 /** The sheet of one unit: what was planned and done, today first, the earlier days beside it. */
 import {
+  exerciseNote,
+  noteWithoutSide,
   readyForMore,
   runTime,
   setLabel,
+  shownSets,
   timerState,
   type PlanUnit,
   type TrainingPlan,
   type TrainingSession,
 } from '@ft/shared';
 import { useState, type ReactNode } from 'react';
-import { SheetGrid, SheetNote, type SheetBlock } from '@/components/desktop/SheetGrid';
+import { SheetGrid, SheetNote, type SheetBlock, type SheetLine } from '@/components/desktop/SheetGrid';
 import { InlineName } from '@/components/desktop/InlineName';
 import { HeadMenu, type HeadMenuItem } from '@/components/HeadMenu';
 import { IconAdd, IconRemove, IconTrendUp } from '@/components/icons';
+import { InlineTarget } from '@/components/tappable';
 import { Button } from '@/components/ui/button';
 import { useDb } from '@/app/session';
 import * as tp from '@/db/trainingPlan';
@@ -20,6 +24,7 @@ import { useChangedPlaces, type PlanSessions } from '@/hooks/trainingPlan';
 import type { Change } from '@/db/dexie';
 import { fmtDayDot } from '@/lib/format';
 import { notifyChanged } from '@/lib/notifyChanged';
+import { cn } from '@/lib/utils';
 import { DurationCell } from './DurationCell';
 import { ExerciseName } from './ExerciseName';
 import { ExerciseNameDialog } from './ExerciseNameDialog';
@@ -61,7 +66,7 @@ export function SheetTable({
 
   const open = tp.openSessionOf(sessions.open, unit.id);
   const days = daysOf(unit.id, sessions.past, sessions.open, open);
-  const { groups, former } = withFormer(buildGroups({ unit, open, past: sessions.past }), days);
+  const { groups, former, others } = withFormer(buildGroups({ unit, open, past: sessions.past }), days);
   const date = open?.session.date ?? today;
   const finishedToday = !open && days.some((d) => d.session.date === today);
 
@@ -103,26 +108,24 @@ export function SheetTable({
       if (change.length) notifyChanged(db, name, change, { message: `${name} läuft weiter` });
     });
 
+  const saveNote = (exerciseId: string, text: string) =>
+    write(
+      'Notiz',
+      () => tp.setNote(db, plan.id, exerciseId, text),
+      text ? 'Notiz geändert' : 'Notiz gelöscht',
+    );
+
   const menuItems = (g: Group): HeadMenuItem[] => {
     const name = `„${g.name}“`;
-    const sets = g.keys.filter((k) => !k.startsWith('W')).length;
     const more: HeadMenuItem = {
       kind: 'add',
       label: 'Satz hinzufügen',
-      onSelect: () => write(name, () => tp.changeSets(db, ref, g.exerciseId, 1)),
-    };
-    const less: HeadMenuItem = {
-      kind: 'view',
-      icon: IconRemove,
-      label: 'Satz entfernen',
-      disabled: sets < 2,
       onSelect: () =>
-        write(name, () => tp.changeSets(db, ref, g.exerciseId, -1), `Satz von ${name} entfernt`),
+        write(name, () => tp.changeSets(db, ref, g.exerciseId, 1), `Satz zu ${name} hinzugefügt`),
     };
     if (g.kind === 'extra')
       return [
         more,
-        less,
         {
           kind: 'destructive',
           label: 'Wieder entfernen',
@@ -130,7 +133,7 @@ export function SheetTable({
             write(name, () => tp.removeAddedExercise(db, ref, g.exerciseId), `${name} entfernt`),
         },
       ];
-    if (g.kind === 'orphan') return [more, less];
+    if (g.kind === 'orphan') return [more];
     const e = g.exercise!;
     return [
       g.row?.by
@@ -156,15 +159,16 @@ export function SheetTable({
               write(name, () => tp.skipExercise(db, ref, e.id, true), `„${e.name}“ heute weggelassen`),
           },
       more,
-      less,
-      { kind: 'edit', label: 'Notiz', toField: true, onSelect: () => setNoting(g.id) },
-      ...(e.note
+      // The line of a replacement says what it stands for.
+      ...(g.kind === 'planned'
+        ? [{ kind: 'edit' as const, label: 'Notiz', toField: true, onSelect: () => setNoting(g.id) }]
+        : []),
+      ...(g.kind === 'planned' && (e.perSide ? noteWithoutSide(e.note) : e.note)
         ? [
             {
               kind: 'destructive' as const,
               label: 'Notiz löschen',
-              onSelect: () =>
-                write('Notiz', () => tp.changeExercise(db, plan.id, e.id, { note: '' }), 'Notiz gelöscht'),
+              onSelect: () => saveNote(e.id, ''),
             },
           ]
         : []),
@@ -175,20 +179,37 @@ export function SheetTable({
     if (g.kind === 'swap') return `statt ${g.exercise!.name}`;
     if (g.kind === 'extra') return 'nur heute';
     if (g.kind === 'orphan') return 'nicht mehr im Plan';
-    if (g.kind === 'former') return '';
+    if (g.kind === 'former' || g.kind === 'stub') return null;
     const e = g.exercise!;
+    const text = exerciseNote(e);
     if (noting === g.id)
       return (
         <InlineName
-          name={e.note}
+          name={text}
+          clearable
           label="Notiz"
           placeholder="Notiz"
           maxLength={500}
-          onSave={(text) => write('Notiz', () => tp.changeExercise(db, plan.id, e.id, { note: text }))}
+          onSave={(next) => saveNote(e.id, next)}
           onClose={() => setNoting(null)}
         />
       );
-    return e.note || (e.alt ? `oder ${e.alt.name}` : e.perSide ? 'je Seite' : '');
+    const alt = e.alt && `oder ${e.alt.name}`;
+    if (!text) return alt;
+    return (
+      <span className="flex items-center gap-2">
+        <InlineTarget
+          small
+          className="min-w-0"
+          aria-label={`Notiz zu ${g.name}: ${text}`}
+          title={text}
+          onClick={() => setNoting(g.id)}
+        >
+          <span className="-mx-0.5 truncate px-0.5">{text}</span>
+        </InlineTarget>
+        {alt && <span className="min-w-0 truncate">{alt}</span>}
+      </span>
+    );
   };
 
   /** One text over all sets of an earlier day, with what can be done with it. */
@@ -242,7 +263,8 @@ export function SheetTable({
     const bracket = g.kind !== 'planned' ? undefined : e?.superset ? 'top' : joined ? 'bottom' : undefined;
     const items = g.kind === 'stub' || g.kind === 'former' ? [] : menuItems(g);
     const notes = days.map((d) => [d, dayNote(g, d)] as const);
-    const lines = g.lines.map((key) => ({
+    const below = note(g);
+    const lines: SheetLine[] = g.lines.map((key) => ({
       id: key,
       mark: g.kind === 'stub' ? '' : key,
       warm: key.startsWith('W'),
@@ -259,6 +281,8 @@ export function SheetTable({
         }),
       ),
     }));
+    // What stands below the name needs a second line, also with one set.
+    if (below && lines.length === 1) lines.push({ id: 'note', mark: '' });
     return {
       id: g.id,
       name: g.name,
@@ -277,9 +301,14 @@ export function SheetTable({
               name={g.kind === 'swap' ? `↳ ${g.name}` : g.name}
               struck={g.skipped || g.kind === 'stub'}
             />
-            {g.lines.length > 1 && (
-              <span className="block truncate text-xs leading-5 font-normal text-muted-foreground">
-                {note(g)}
+            {below && (
+              <span
+                className={cn(
+                  'block text-xs leading-5 font-normal text-muted-foreground',
+                  typeof below === 'string' && 'truncate',
+                )}
+              >
+                {below}
               </span>
             )}
           </div>
@@ -303,6 +332,38 @@ export function SheetTable({
       ],
       lines,
     };
+  };
+
+  /** The exercises of one earlier day only, each with its name in the column of that day. */
+  const more: SheetBlock = {
+    id: 'others',
+    name: 'Weitere',
+    lead: [
+      <span key="nr" className="tabular leading-5">
+        {Math.max(0, ...groups.map((g) => parseInt(g.nr) || 0)) + 1}
+      </span>,
+      <span key="name" className="leading-6 font-medium">
+        Weitere
+      </span>,
+      null,
+    ],
+    lines: [{ id: 'others', mark: '' }],
+    past: Object.fromEntries(
+      days.flatMap((d) => {
+        const rows = others.get(d.session.id);
+        if (!rows) return [];
+        const names = rows.map((r) => (
+          <SheetNote
+            key={r.exerciseId}
+            label={`„${shownSets(r).name}“ am ${onDay(d.session)}`}
+            onOpen={() => setSwapOf({ sessionId: d.session.id, exerciseId: r.exerciseId })}
+          >
+            {shownSets(r).name}
+          </SheetNote>
+        ));
+        return [[d.session.id, names]];
+      }),
+    ),
   };
 
   const dayOf = (id: string | null) => days.find((d) => d.session.id === id);
@@ -359,7 +420,7 @@ export function SheetTable({
             onContextMenu: () => setMenu(key),
           };
         })}
-        blocks={groups.map(block)}
+        blocks={[...groups.map(block), ...(others.size ? [more] : [])]}
         fold={{ title: 'Frühere Übungen', blocks: former.map(block) }}
         foot="Dauer"
         resetKey={`${plan.id}:${unit.id}`}
@@ -399,7 +460,7 @@ export function SheetTable({
       )}
       {logged && (
         <LogDialog
-          code={code}
+          name={unit.name || code}
           session={logged.session}
           rows={[...logged.rows]}
           first={changed?.get(logged.session.id)?.get('time')}
@@ -415,14 +476,14 @@ export function SheetTable({
         />
       )}
       {busy && <BusyDialog code={code} onFinish={() => resume(busy, true)} onClose={() => setBusy(null)} />}
-      {swapOf && swapRow?.by && (
+      {swapOf && swapRow && (
         <SwapDialog
           row={swapRow}
           onType={(key, typed) =>
             write(
-              `„${swapRow.by!.name}“`,
+              `„${shownSets(swapRow).name}“`,
               () => tp.typeSet(db, swapOf.sessionId, swapOf.exerciseId, key, typed),
-              `„${swapRow.by!.name}“, ${setLabel(key)} am ${onDay(swapped!.session)} geändert`,
+              `„${shownSets(swapRow).name}“, ${setLabel(key)} am ${onDay(swapped!.session)} geändert`,
             )
           }
           onClose={() => setSwapOf(null)}

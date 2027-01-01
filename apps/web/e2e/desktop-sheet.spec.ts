@@ -37,7 +37,7 @@ test('a column is as wide as its longest content, also while typing, and back', 
       .evaluateAll((all) => all.filter((el) => el.scrollWidth > el.clientWidth).length);
   expect(await fits()).toBe(0);
   const narrow = (await box(cell)).width;
-  expect(narrow).toBeGreaterThanOrEqual(112);
+  expect(narrow).toBeGreaterThanOrEqual(90);
   await field.click();
   await field.pressSequentially('102,5+Curlstange und Band');
   await expect.poll(async () => (await box(cell)).width).toBeGreaterThan(narrow + 40);

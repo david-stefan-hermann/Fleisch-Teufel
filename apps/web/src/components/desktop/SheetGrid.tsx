@@ -12,7 +12,14 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from 'react';
-import { IconArrowSlightDown, IconArrowUp, IconCheck, IconExpand } from '@/components/icons';
+import {
+  IconArrowSlightDown,
+  IconArrowUp,
+  IconBack,
+  IconCheck,
+  IconExpand,
+  IconForward,
+} from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -74,8 +81,10 @@ export interface SheetBlock {
 /** How many earlier days are drawn at once; more follow as the sheet is rolled towards them. */
 const DAYS_AT_ONCE = 12;
 
-/** Smallest widths of the value columns, in px. */
-const MIN = { todayLoad: 112, todayReps: 66, tick: 30, load: 76, reps: 44 };
+/** Smallest widths of the value columns, in px; load and repetitions of a day are equally wide. */
+const MIN = { today: 90, past: 60 };
+/** The tick stands as far from the red frame as from the number before it (5 + 8 px). */
+const TICK = { width: 40, before: 5 };
 
 interface Place {
   row: number;
@@ -100,10 +109,8 @@ function columnWidths(box: HTMLElement, ruler: HTMLElement, measured: Map<string
       measured.set(el.value, text);
     }
     const key = el.dataset.w!;
-    const reps = key.endsWith(':1');
     const need = Math.ceil(text + 8 + Number(el.dataset.beside));
-    const now = key.startsWith('t:');
-    const min = now ? (reps ? MIN.todayReps : MIN.todayLoad) : reps ? MIN.reps : MIN.load;
+    const min = key === 't' ? MIN.today : MIN.past;
     if (need > Math.max(min, next[key] ?? 0)) next[key] = need;
   }
   return JSON.stringify(next);
@@ -138,24 +145,34 @@ export function SheetDate({
   );
 }
 
-/** One text over all sets of an earlier day ("weggelassen", "ersetzt"): a tap opens what can be done with it. */
+/**
+ * One text over all sets of an earlier day ("weggelassen", "ersetzt", an exercise of that day only): a tap opens what can
+ * be done with it (`items`), or its window (`onOpen`).
+ */
 export function SheetNote({
   label,
   items,
+  onOpen,
   children,
 }: {
   label: string;
-  items: { label: string; onSelect: () => void }[];
   children: ReactNode;
-}) {
+} & (
+  | { items: { label: string; onSelect: () => void }[]; onOpen?: undefined }
+  | { items?: undefined; onOpen: () => void }
+)) {
+  const look =
+    'grid h-auto min-h-0 w-full justify-items-center gap-0 px-0 py-0.5 text-xs leading-4 font-normal break-words whitespace-normal text-muted-foreground';
+  if (onOpen)
+    return (
+      <Button variant="ghost" aria-label={label} aria-haspopup="dialog" className={look} onClick={onOpen}>
+        {children}
+      </Button>
+    );
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button
-          variant="ghost"
-          aria-label={label}
-          className="grid h-auto min-h-0 w-full justify-items-center gap-0 px-0 py-0.5 text-xs leading-4 font-normal whitespace-normal text-muted-foreground"
-        >
+        <Button variant="ghost" aria-label={label} className={look}>
           {children}
         </Button>
       </DropdownMenuTrigger>
@@ -382,6 +399,8 @@ export function SheetCell({
     }
   };
   const band = bands?.includes(shown.toLowerCase()) ? shown : null;
+  /** Right before the value. */
+  const before = { right: `calc(${shown.length}ch + 0.75rem)` };
   return (
     <span
       className={cn('relative block', suffix && 'flex items-center justify-center gap-0.5')}
@@ -392,14 +411,16 @@ export function SheetCell({
           <IconArrowUp
             role="img"
             aria-label="mehr als davor"
-            className="pointer-events-none absolute top-1/2 left-0 size-3 -translate-y-1/2 text-good-text"
+            className="pointer-events-none absolute top-1/2 size-3 -translate-y-1/2 text-good-text"
+            style={before}
             strokeWidth={3}
           />
         ) : (
           <IconArrowSlightDown
             role="img"
             aria-label="weniger als davor"
-            className="pointer-events-none absolute top-1/2 left-0 size-3 -translate-y-1/2 text-muted-foreground/60"
+            className="pointer-events-none absolute top-1/2 size-3 -translate-y-1/2 text-muted-foreground/60"
+            style={before}
           />
         ))}
       {band && (
@@ -407,7 +428,7 @@ export function SheetCell({
           band={band}
           className={cn('pointer-events-none absolute top-1/2 -translate-y-1/2', !past && 'left-2')}
           // In an earlier day the dot stands right before the name.
-          style={past ? { right: `calc(${shown.length}ch + 0.75rem)` } : undefined}
+          style={past ? before : undefined}
         />
       )}
       <input
@@ -503,8 +524,9 @@ export function SheetTick({
         setTapped(!marked);
         onChange(!marked);
       }}
+      style={{ marginLeft: TICK.before }}
       className={cn(
-        'mx-auto flex size-5 min-h-0 min-w-0 rounded-full border p-0 has-[>svg]:px-0',
+        'flex size-5 min-h-0 min-w-0 rounded-full border p-0 has-[>svg]:px-0',
         marked
           ? 'border-primary bg-primary text-primary-foreground hover:bg-primary hover:text-primary-foreground dark:hover:bg-primary'
           : 'border-muted-foreground/40 text-transparent hover:border-primary hover:bg-transparent hover:text-muted-foreground',
@@ -518,6 +540,8 @@ export function SheetTick({
 const head = 'sticky top-0 bg-card border-b border-border font-semibold text-xs text-muted-foreground';
 const ground = 'border-b border-border/40';
 const hover = 'focus-within:bg-muted hover:bg-muted';
+const arrow =
+  'pointer-events-auto absolute top-px h-[53px] w-6 rounded-none border-border bg-card px-0 has-[>svg]:px-0';
 
 export function SheetGrid({
   label,
@@ -569,12 +593,32 @@ export function SheetGrid({
       setDrawn({ key: resetKey, count: count + DAYS_AT_ONCE });
     }
   };
+  // To which sides there is something to roll to, and how wide the bar at the right is.
+  const [ends, setEnds] = useState({ newer: false, older: false, bar: 0 });
+  const look = () => {
+    more();
+    const el = box.current!;
+    const next = {
+      newer: el.scrollLeft > 1,
+      older: el.scrollWidth - el.clientWidth - el.scrollLeft > 1,
+      bar: el.offsetWidth - el.clientWidth - 2,
+    };
+    setEnds((was) =>
+      was.newer === next.newer && was.older === next.older && was.bar === next.bar ? was : next,
+    );
+  };
   // A window wider than what is drawn gets no scroll to ask with.
-  const latestMore = useRef(more);
+  const latestLook = useRef(look);
   useEffect(() => {
-    latestMore.current = more;
-    latestMore.current();
+    latestLook.current = look;
+    look();
   });
+  useEffect(() => {
+    const sizes =
+      typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => latestLook.current());
+    sizes?.observe(box.current!);
+    return () => sizes?.disconnect();
+  }, []);
   const [widths, setWide] = useState('{}');
   const wide = JSON.parse(widths) as Record<string, number>;
   const [typed, setTyped] = useState(0);
@@ -594,25 +638,31 @@ export function SheetGrid({
     if (box.current) box.current.scrollLeft = 0;
   }, [resetKey, newest]);
 
-  const widthOf = (id: string): [number, number] => [
-    wide[`${id}:0`] ?? MIN.load,
-    wide[`${id}:1`] ?? MIN.reps,
-  ];
-  const now: [number, number] = [wide['t:0'] ?? MIN.todayLoad, wide['t:1'] ?? MIN.todayReps];
+  const widthOf = (id: string) => wide[id] ?? MIN.past;
+  const now = wide.t ?? MIN.today;
   const lefts = lead.map((_, i) => lead.slice(0, i).reduce((n, c) => n + c.width, 0));
   const todayLeft = lead.reduce((n, c) => n + c.width, 0);
-  const todayWidth = now[0] + now[1] + MIN.tick;
-  const minWidth = todayLeft + todayWidth + days.reduce((n, d) => n + widthOf(d.id)[0] + widthOf(d.id)[1], 0);
-  const todayAt = [todayLeft, todayLeft + now[0], todayLeft + now[0] + now[1]];
+  const todayWidth = now * 2 + TICK.width;
+  const minWidth = todayLeft + todayWidth + days.reduce((n, d) => n + widthOf(d.id) * 2, 0);
+  const todayAt = [todayLeft, todayLeft + now, todayLeft + now * 2];
+  /** Rolls so that the next day to the right, or the one before, stands first beside today. */
+  const turn = (by: 1 | -1) => {
+    const el = box.current!;
+    let at = 0;
+    const starts = days.map((d) => (at += widthOf(d.id) * 2) - widthOf(d.id) * 2);
+    const next =
+      by > 0 ? starts.find((x) => x > el.scrollLeft + 1) : starts.findLast((x) => x < el.scrollLeft - 1);
+    if (next !== undefined) el.scrollLeft = next;
+  };
   const stick = (i: number): CSSProperties => ({ position: 'sticky', left: lefts[i] });
-  const captions = (widths: [number, number], tick?: boolean) => (
+  const captions = (width: number, tick?: boolean) => (
     <span className="mt-2 flex text-micro leading-3 font-normal text-muted-foreground" aria-hidden>
-      {units.map((u, i) => (
-        <span key={u} className="pr-2 text-right" style={{ width: widths[i] }}>
+      {units.map((u) => (
+        <span key={u} className="pr-2 text-right" style={{ width }}>
           {u}
         </span>
       ))}
-      {tick && <span style={{ width: MIN.tick }} />}
+      {tick && <span style={{ width: TICK.width }} />}
     </span>
   );
   const edge = (i: number) => i > 0 && 'border-l border-l-border/60';
@@ -703,15 +753,10 @@ export function SheetGrid({
                   <td
                     key={c}
                     data-today=""
-                    className={cn(
-                      'sticky z-10 bg-card p-0',
-                      ground,
-                      c < 2 ? !!node && hover : 'text-center',
-                      first && top,
-                    )}
+                    className={cn('sticky z-10 bg-card p-0', ground, c < 2 && !!node && hover, first && top)}
                     style={{ left: todayAt[c] }}
                   >
-                    {node && cell({ col: c, width: c < 2 ? `t:${c}` : '', past: false }, node)}
+                    {node && cell({ col: c, width: c < 2 ? 't' : '', past: false }, node)}
                   </td>
                 );
               })}
@@ -751,7 +796,7 @@ export function SheetGrid({
                         first && top,
                       )}
                     >
-                      {node && cell({ col: 2 + i * 2 + c, width: `${d.id}:${c}`, past: true }, node)}
+                      {node && cell({ col: 2 + i * 2 + c, width: d.id, past: true }, node)}
                     </td>
                   );
                 })}
@@ -775,7 +820,7 @@ export function SheetGrid({
         onInput={measure}
         onBlur={measure}
         onKeyUp={measure}
-        onScroll={() => more()}
+        onScroll={look}
         data-sheet=""
         className="min-h-0 overflow-auto rounded-lg border border-border bg-card shadow-card"
       >
@@ -788,13 +833,13 @@ export function SheetGrid({
             {lead.map((c, i) => (
               <col key={i} style={{ width: c.width }} />
             ))}
-            <col style={{ width: now[0] }} />
-            <col style={{ width: now[1] }} />
-            <col style={{ width: MIN.tick }} />
+            <col style={{ width: now }} />
+            <col style={{ width: now }} />
+            <col style={{ width: TICK.width }} />
             {days.map((d) => (
               <Fragment key={d.id}>
-                <col style={{ width: widthOf(d.id)[0] }} />
-                <col style={{ width: widthOf(d.id)[1] }} />
+                <col style={{ width: widthOf(d.id) }} />
+                <col style={{ width: widthOf(d.id) }} />
               </Fragment>
             ))}
             <col />
@@ -944,6 +989,33 @@ export function SheetGrid({
             </tfoot>
           )}
         </table>
+      </div>
+      {/* One day on, for a mouse that only rolls up and down: at the two ends of the head of the earlier days. */}
+      <div className="pointer-events-none absolute inset-0 z-40 overflow-hidden rounded-lg">
+        {ends.newer && (
+          <Button
+            variant="ghost"
+            aria-label="Ein Tag neuer"
+            title="Ein Tag neuer"
+            className={cn(arrow, 'border-r')}
+            style={{ left: todayLeft + todayWidth + 1 }}
+            onClick={() => turn(-1)}
+          >
+            <IconBack aria-hidden />
+          </Button>
+        )}
+        {ends.older && (
+          <Button
+            variant="ghost"
+            aria-label="Ein Tag älter"
+            title="Ein Tag älter"
+            className={cn(arrow, 'border-l')}
+            style={{ right: ends.bar + 1 }}
+            onClick={() => turn(1)}
+          >
+            <IconForward aria-hidden />
+          </Button>
+        )}
       </div>
       {/* Clipped with the sheet when that is narrower than today. */}
       <div aria-hidden className="pointer-events-none absolute inset-0 z-40 overflow-hidden">

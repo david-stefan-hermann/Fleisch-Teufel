@@ -16,7 +16,7 @@ import { ClockLog } from './ClockLog';
 import { Minutes } from './DurationCell';
 
 export function LogDialog({
-  code,
+  name,
   session,
   rows,
   first,
@@ -24,7 +24,8 @@ export function LogDialog({
   onChange,
   onClose,
 }: {
-  code: string;
+  /** The name of the unit. */
+  name: string;
   session: TrainingSession;
   rows: tp.OpenSession['rows'];
   first: TrainingChange | undefined;
@@ -35,9 +36,9 @@ export function LogDialog({
   const ticks = rows.flatMap((r) => Object.values(shownSets(r).sets).map((c) => c.at ?? 0));
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="sm:max-w-sm" aria-describedby={undefined}>
+      <DialogContent className="sm:max-w-xs" aria-describedby={undefined}>
         <DialogHeader>
-          <DialogTitle>{`${code}, ${fmtDayDot(session.date)}`}</DialogTitle>
+          <DialogTitle>{`${name}, ${fmtDayDot(session.date)}`}</DialogTitle>
         </DialogHeader>
         <DialogBody className="gap-3">
           <div className="flex items-center justify-between gap-3 text-sm">

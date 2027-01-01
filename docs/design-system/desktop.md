@@ -159,13 +159,15 @@ it over, and so does a page that goes away; Esc, empty or nought bring the old a
 
 `SheetGrid` (`SheetGrid.tsx`): leading columns and today stay at the left with a red frame around today, earlier days
 roll under them; head and foot stay at the top and bottom. Data in `blocks` (an exercise: `lead` cells over all its
-`lines`, `today` and `past` per line, or one merged text). Every value column is as wide as its longest content. It
+`lines`, `today` and `past` per line, or one merged text). Load and repetitions of a day are equally wide, as wide
+as the longest content of the two. Arrows at both ends of the head of the earlier days roll one day on, shown only where
+there is one. It
 takes the height of its place (`min-h-0` in a `FillCard`). In its cells only `SheetCell` and `SheetTick`; `SheetCell`
 behaves like a spreadsheet (reached, the first digit replaces; second click sets the cursor; arrows walk; Enter or
 leaving saves and so does a window that closes, Esc takes back; `readOnly` shows a value in the same place and width). The date of a day is a `SheetDate` (the trigger of a `Popover` with `DateMenu`, `marked`
 for the days with a training; `was` draws the corner of a changed date), its ⋯ a `HeadMenu` in `menu`. `fold` puts
 blocks away below, behind a line with title and number. A merged text of an earlier day that can be acted on is a
-`SheetNote` (tap: a menu). A figure with a unit in a window is a `SheetCell` with `suffix`; the duration at the foot is a `SheetDate` too (tap: its
+`SheetNote` (tap: a menu with `items`, or a window with `onOpen`). A figure with a unit in a window is a `SheetCell` with `suffix`; the duration at the foot is a `SheetDate` too (tap: its
 window); the cells of one
 block in a window stand in `SheetValues`. Only the newest days are drawn, more as the sheet is
 rolled towards the older ones; a tick shows at once, before it is saved. No icons in
@@ -253,7 +255,7 @@ fixed area on the right (`panelStays`). Never a third form.
 
 ### Something new by its name, a rename in place
 
-`NewName` (button that becomes the field) and `InlineName` (the name becomes the field; `draft`: it begins with a change waiting from before). Both confirm with Enter, the
+`NewName` (button that becomes the field) and `InlineName` (the name becomes the field; `clearable`: a text that may go, as a note, is saved empty too; `draft`: it begins with a change waiting from before). Both confirm with Enter, the
 `FieldCheck` in the field, or a click beside, and are saved when the page goes away; Esc cancels, empty changes nothing.
 
 ### A place that keeps its height
@@ -347,7 +349,8 @@ lost when the window gets narrower. Used by the frame and the diary.
 
 `PlanBoard` (`PlanColumn.tsx`) scrolls sideways; `end` follows the last column. A `PlanColumn` holds `PlanRow`s, a
 `PauseColumn` is a day without training. `onGrab` starts the drag (`dropLine.ts`), the ⋯ is a `HeadMenu` in `menu`,
-`field` is the `InlineName` while the name is changed.
+`field` is the `InlineName` while the name is changed. The name of the unit is the title, "Einheit A1" the line below it. While
+a column is dragged all of it is marked (`startDropDrag` with `lifted`).
 
 ### A search with matches for the keyboard
 

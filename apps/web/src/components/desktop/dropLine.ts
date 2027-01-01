@@ -70,11 +70,18 @@ export function startDropDrag(
     name,
     locate,
     area,
-  }: { name: string; locate: (x: number, y: number) => DropSpot | null; area: () => HTMLElement | null },
+    lifted,
+  }: {
+    name: string;
+    locate: (x: number, y: number) => DropSpot | null;
+    area: () => HTMLElement | null;
+    /** What goes, marked while it is dragged, when that is more than what was taken hold of (a column by its head). */
+    lifted?: HTMLElement | null;
+  },
 ) {
   if (e.button !== 0) return;
   const start = { x: e.clientX, y: e.clientY };
-  const source = e.currentTarget as HTMLElement;
+  const source = lifted ?? (e.currentTarget as HTMLElement);
   let moving = false;
   let spot: DropSpot | null = null;
   const line = document.createElement('div');

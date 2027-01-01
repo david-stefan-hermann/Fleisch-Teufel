@@ -61,7 +61,7 @@ capitals, no action; an `h2`, inside a card's content `inset` (drops its top spa
 ### A word that does something
 
 `TextLink` (alone: 44 px area built in, no height overrides; inside a sentence `inline`, also `asChild` for an
-`<a>` or `Link`; `tone="quiet"` grey); in a header `InlineTarget` (no arrow: darkening while pressed is its one
+`<a>` or `Link`; `tone="quiet"` grey); a line of small text under a name on the desktop `InlineTarget small`; in a header `InlineTarget` (no arrow: darkening while pressed is its one
 sign of being tappable, like `TimeTrigger`; the diary's date is one, a link to the calendar; a target that needs an arrow brings its own (`RowArrow icon="down"` behind the calendar's year):
 `HeaderMealPicker` its dropdown arrow, a card head that opens a page (`Section link`) the forward arrow; `twoLine`:
 a value with a second line in a header row; `inTitle` for a name that is a record's title in the content

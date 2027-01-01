@@ -1,5 +1,5 @@
-/** The values of the exercise done instead of another one on an earlier day. */
-import { cleanLoad, cleanReps, setLabel, type SessionRow } from '@ft/shared';
+/** The values of an exercise that stands on an earlier day only with its name: done instead of another one, or only that day. */
+import { cleanLoad, cleanReps, setLabel, shownSets, type SessionRow } from '@ft/shared';
 import { SheetCell, SheetValues } from '@/components/desktop/SheetGrid';
 import { Button } from '@/components/ui/button';
 import {
@@ -22,7 +22,7 @@ export function SwapDialog({
   onType: (key: string, typed: Partial<CellText>) => void;
   onClose: () => void;
 }) {
-  const by = row.by!;
+  const by = shownSets(row);
   const keys = Object.keys(by.sets);
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
