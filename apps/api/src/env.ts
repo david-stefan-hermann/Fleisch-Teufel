@@ -74,6 +74,8 @@ const envSchema = z.object({
   MEDIA_QUOTA_MB: z.coerce.number().int().min(1).max(3500).default(3000),
   /** Static files of the web app (production). */
   WEB_DIST: z.string().optional(),
+  /** Folder of the 3D exercise files; default `exercise-3d` beside the server. Without it they answer 404. */
+  EXERCISE_3D_DIR: z.string().optional(),
   LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error']).default('info'),
 });
 

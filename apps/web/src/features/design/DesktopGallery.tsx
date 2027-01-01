@@ -1,5 +1,5 @@
 import { addDays, dateRange, type ISODate } from '@ft/shared';
-import { useRef, useState, type PointerEvent, type ReactNode } from 'react';
+import { useRef, useState, type ComponentProps, type PointerEvent, type ReactNode } from 'react';
 import { ActionTile } from '@/components/ActionTile';
 import { AmountField } from '@/components/desktop/AmountField';
 import { CalendarHeatmap, HeatScale } from '@/components/desktop/CalendarHeatmap';
@@ -60,11 +60,16 @@ import {
 } from '@/components/desktop/PickTable';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/desktop/Popover';
 import { RankBars } from '@/components/desktop/RankBars';
+import { Exercise3D } from '@/components/desktop/Exercise3D';
 import { RowBox } from '@/components/desktop/RowBox';
 import { SearchNav } from '@/components/desktop/SearchNav';
 import { SelectionMenu } from '@/components/desktop/SelectionMenu';
 import { SideNav, SideNavGroup, SideNavItem, SideNavStatus } from '@/components/desktop/SideNav';
 import { Sparkline } from '@/components/desktop/Sparkline';
+import { BandDot, SheetCell, SheetDate, SheetGrid, SheetTick } from '@/components/desktop/SheetGrid';
+import { StepTabs } from '@/components/desktop/StepTabs';
+import { HeadMenu } from '@/components/HeadMenu';
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { StatTile } from '@/components/desktop/StatTile';
 import { SwatchCheck } from '@/components/desktop/SwatchCheck';
 import { TimeChart } from '@/components/desktop/TimeChart';
@@ -716,6 +721,177 @@ function PhotoDemo({ end }: { end: ISODate }) {
   );
 }
 
+/** The building blocks of the training plan, with invented values. */
+function TrainingSheetDemo() {
+  const [step, setStep] = useState('a');
+  const [centred, setCentred] = useState(false);
+  const [values, setValues] = useState<Record<string, string>>({
+    't1:0': '20',
+    't1:1': '12',
+    't2:0': '102,5+Kim',
+    't2:1': '8',
+    't3:0': 'lila',
+    't3:1': '10',
+  });
+  const [ticked, setTicked] = useState<Record<string, boolean>>({ t1: true });
+  const dates = Array.from({ length: 14 }, (_, i) => `${String(28 - i * 2).padStart(2, '0')}.02.`);
+  const text = (typed: string) => typed.trim();
+  const cell = (
+    key: string,
+    label: string,
+    value: string,
+    more?: Partial<ComponentProps<typeof SheetCell>>,
+  ) => (
+    <SheetCell
+      label={label}
+      value={values[key] ?? value}
+      numeric={key.endsWith(':1')}
+      clean={text}
+      bands={key.endsWith(':0') ? ['noir', 'lila'] : undefined}
+      onCommit={(v) => setValues((old) => ({ ...old, [key]: v }))}
+      {...more}
+    />
+  );
+  const line = (id: string, mark: string, name: string, load: string, reps: string, warm?: boolean) => ({
+    id,
+    mark,
+    warm,
+    today: [
+      cell(`${id}:0`, `${name}, Satz ${mark}, Last`, load, { pale: !ticked[id], done: ticked[id] }),
+      cell(`${id}:1`, `${name}, Satz ${mark}, Wiederholungen`, reps, {
+        pale: !ticked[id],
+        done: ticked[id],
+        trend: ticked[id] ? 1 : 0,
+      }),
+      <SheetTick
+        label={`${name}, Satz ${mark} gemacht`}
+        checked={!!ticked[id]}
+        onChange={(on) => setTicked((old) => ({ ...old, [id]: on }))}
+      />,
+    ] as [ReactNode, ReactNode, ReactNode],
+    past: Object.fromEntries(
+      dates.map((d, i) => [
+        d,
+        [
+          cell(`${id}:${d}:0`, `${name}, ${d}, Satz ${mark}, Last`, i === 3 ? 'x' : load, {
+            was: i === 1 && mark === '1' ? '15' : undefined,
+          }),
+          cell(`${id}:${d}:1`, `${name}, ${d}, Satz ${mark}, Wiederholungen`, reps, {
+            trend: i % 5 === 2 ? -1 : 0,
+          }),
+        ] as [ReactNode, ReactNode],
+      ]),
+    ),
+  });
+  const named = (name: string, note: string) => (
+    <>
+      <span className="block truncate font-medium">{name}</span>
+      <span className="block truncate text-xs text-muted-foreground">{note}</span>
+    </>
+  );
+  return (
+    <DashCard span={12} title="Trainingsplan">
+      <Block name="StepTabs" use="Ein Ablauf als Reiter mit zwei Zeilen, Marke und Pause">
+        <StepTabs
+          label="Ablauf"
+          value={step}
+          onChange={setStep}
+          steps={[
+            { id: 'a', title: 'A1', meta: '26.02.', sub: 'Beine', mark: 'Heute' },
+            { id: 'p', pause: 'Pause' },
+            { id: 'b', title: 'B1', meta: 'noch nie', sub: 'Rücken und Arme' },
+          ]}
+        />
+      </Block>
+      <Block
+        name="SheetGrid, SheetCell, SheetTick, SheetDate, BandDot"
+        use="Das Blatt: fest bis heute, früher rollt"
+      >
+        <SheetGrid
+          label="Beispielblatt"
+          // Wider than the column of the gallery, as on the page of the plan.
+          className="left-1/2 max-h-96 w-[min(60rem,calc(100vw-var(--nav-w,0px)-4rem))] -translate-x-1/2"
+          lead={[
+            { title: 'Nr.', width: 40 },
+            { title: 'Übung', width: 200 },
+            { title: 'Ziel', width: 80 },
+            { title: 'Satz', width: 40 },
+          ]}
+          today={{ head: 'Heute 01.03.', foot: '12 min' }}
+          units={['kg', 'Wdh.']}
+          days={dates.map((d) => ({
+            id: d,
+            head: <SheetDate>{d}</SheetDate>,
+            menu: (
+              <HeadMenu
+                label={`Aktionen für ${d}`}
+                items={[
+                  { kind: 'edit', label: 'Ändern', onSelect: () => {} },
+                  { kind: 'destructive', label: 'Löschen', onSelect: () => {} },
+                ]}
+              />
+            ),
+            foot: '45 min',
+          }))}
+          foot="Dauer"
+          add={
+            <Button variant="ghost" size="sm">
+              Übung hinzufügen
+            </Button>
+          }
+          blocks={[
+            {
+              id: 'x',
+              name: 'Kniebeugen',
+              bracket: 'top',
+              lead: ['1a', named('Kniebeugen', 'tief'), '8-12'],
+              lines: [line('t1', '1', 'Kniebeugen', '20', '12'), line('t2', '2', 'Kniebeugen', '40', '8')],
+            },
+            {
+              id: 'y',
+              name: 'Klimmzüge',
+              joined: true,
+              bracket: 'bottom',
+              lead: ['1b', named('Klimmzüge', 'mit Band'), '6-10'],
+              lines: [
+                line('w3', 'W1', 'Klimmzüge', 'lila', '5', true),
+                line('t3', '1', 'Klimmzüge', 'lila', '10'),
+              ],
+              past: { [dates[2]!]: 'weggelassen' },
+            },
+            {
+              id: 'z',
+              name: 'Wadenheben',
+              lead: ['2', named('Wadenheben', 'je Seite'), '12-15'],
+              lines: [line('t4', '1', 'Wadenheben', '30', '15')],
+              today: 'heute weggelassen',
+            },
+          ]}
+        />
+        <p className="mt-2 flex items-center gap-1.5 text-sm">
+          <BandDot band="noir" />
+          noir
+        </p>
+      </Block>
+      <Block name='DialogContent place="center"' use="Ein Fenster mittig statt am Klick">
+        <Button variant="outline" onClick={() => setCentred(true)}>
+          Fenster in der Mitte
+        </Button>
+        <Dialog open={centred} onOpenChange={setCentred}>
+          <DialogContent place="center" aria-describedby={undefined}>
+            <DialogHeader>
+              <DialogTitle>In der Mitte</DialogTitle>
+            </DialogHeader>
+            <DialogFooter>
+              <Button onClick={() => setCentred(false)}>Schließen</Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      </Block>
+    </DashCard>
+  );
+}
+
 export function DesktopGallery() {
   const end = today();
   const start = addDays(end, -41);
@@ -775,7 +951,14 @@ export function DesktopGallery() {
                         />
                       }
                     >
-                      <SideNavItem to="/" title="Tagebuch" icon={IconDiary} narrow={false} active />
+                      <SideNavItem
+                        to="/"
+                        title="Tagebuch"
+                        icon={IconDiary}
+                        narrow={false}
+                        active
+                        end="12:30"
+                      />
                       <SideNavItem
                         to="/progress"
                         title="Gewicht"
@@ -898,6 +1081,7 @@ export function DesktopGallery() {
               <Block name="DateMenu" use="Der Kalender hinter dem Datum">
                 <DateMenu
                   kind="range"
+                  marked={[day]}
                   value={{ from: addDays(end, -6), to: end }}
                   min={start}
                   max={end}
@@ -1102,6 +1286,9 @@ export function DesktopGallery() {
                   ]}
                 />
               </Block>
+              <Block name="Exercise3D" use="Eine Übung als bewegte 3D-Figur">
+                <Exercise3D variant="mini" clip={null} entry={undefined} />
+              </Block>
               <Block name="RowBox" use="Ein Platz, der seine Höhe behält">
                 <RowBox rows={2} className="bg-muted">
                   Eine Zeile
@@ -1192,6 +1379,7 @@ export function DesktopGallery() {
             <DashCard span={12} title="Fotos">
               <PhotoDemo end={end} />
             </DashCard>
+            <TrainingSheetDemo />
           </DashGrid>
         </div>
       </PageToolsContext>

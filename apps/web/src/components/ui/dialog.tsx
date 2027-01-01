@@ -48,11 +48,14 @@ function DialogContent({
   className,
   children,
   showCloseButton = false,
+  place,
   onOpenAutoFocus,
   onCloseAutoFocus,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean;
+  /** Desktop only: in the middle of the window instead of at the click (`nearClick.ts`). */
+  place?: 'center';
 }) {
   const focusReturn = useFocusReturn(onOpenAutoFocus, onCloseAutoFocus);
   return (
@@ -60,6 +63,7 @@ function DialogContent({
       <DialogOverlay />
       <DialogPrimitive.Content
         data-slot="dialog-content"
+        data-window={place}
         className={cn(
           // A dialog with a typing field is pinned to the top of the visual viewport, so it stays where it
           // is when the iOS keyboard opens (see useVisualViewport); any other dialog (a question, a

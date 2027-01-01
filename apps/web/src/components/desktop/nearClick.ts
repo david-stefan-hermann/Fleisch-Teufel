@@ -2,7 +2,8 @@
  * Windows open where the person is: their upper left corner lies right beside the click and moves only as far as the window
  * would not fit otherwise. For the keyboard it is the element with the focus, without one (and for the command palette by
  * its key) the middle. After that every window is moved by its head and stays on the screen. Holds for every
- * `DialogContent` while the desktop variant shows; no page calls anything here. Focus and closing stay as they are.
+ * `DialogContent` while the desktop variant shows; no page calls anything here. The one exception is
+ * `<DialogContent place="center">`, which opens in the middle. Focus and closing stay as they are.
  */
 const EDGE = 12;
 /** From the click to the corner of the window. */
@@ -23,7 +24,8 @@ function place(el: HTMLElement, from: typeof origin) {
   const [vw, vh] = [document.documentElement.clientWidth, window.innerHeight];
   const clampX = (v: number) => Math.max(EDGE, Math.min(vw - EDGE - w, v));
   const clampY = (v: number) => Math.max(EDGE, Math.min(vh - EDGE - h, v));
-  if (!from) return { left: clampX((vw - w) / 2), top: clampY((vh - h) / 2) };
+  if (!from || el.dataset.window === 'center')
+    return { left: clampX((vw - w) / 2), top: clampY((vh - h) / 2) };
   return { left: clampX(from.x + NEAR), top: clampY(from.y) };
 }
 

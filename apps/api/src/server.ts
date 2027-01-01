@@ -67,7 +67,8 @@ export async function main() {
   const deps = await buildDeps(env);
   const here = dirname(fileURLToPath(import.meta.url));
   const webDist = env.WEB_DIST ?? resolve(here, 'public');
-  const app = createApp(deps, { webDist });
+  const exercise3dDir = env.EXERCISE_3D_DIR ?? resolve(here, 'exercise-3d');
+  const app = createApp(deps, { webDist, exercise3dDir });
   const offImport =
     env.OFF_IMPORT === 'on' || (env.OFF_IMPORT === 'auto' && env.NODE_ENV === 'production')
       ? { url: env.OFF_DUMP_URL, userAgent: `FleischTeufel/${VERSION} (${env.OFF_CONTACT_EMAIL})` }

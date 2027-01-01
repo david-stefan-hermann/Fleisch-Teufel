@@ -75,6 +75,36 @@ export function AboutPage() {
           </div>
         </SectionBody>
       </Section>
+      <Section title="3D-Übungen">
+        <SectionBody className="text-sm text-pretty">
+          <div>
+            <h3 className="font-medium">TalktoFit 3D Exercises</h3>
+            <p className="text-muted-foreground">
+              Bewegungen, Körper und Darstellung © 2026 Mustafa Cihat Aykaş, MIT-Lizenz.{' '}
+              <TextLink inline asChild>
+                <a
+                  href="https://github.com/cihataykas/talktofit-3d-exercises"
+                  rel="noreferrer"
+                  target="_blank"
+                >
+                  github.com/cihataykas/talktofit-3d-exercises
+                </a>
+              </TextLink>
+            </p>
+          </div>
+          <div>
+            <h3 className="font-medium">gym3d</h3>
+            <p className="text-muted-foreground">
+              Geräte, Bänke und Kabelzüge © 2026 devteamdrew, MIT-Lizenz.{' '}
+              <TextLink inline asChild>
+                <a href="https://github.com/devteamdrew/gym3d" rel="noreferrer" target="_blank">
+                  github.com/devteamdrew/gym3d
+                </a>
+              </TextLink>
+            </p>
+          </div>
+        </SectionBody>
+      </Section>
       <p className="text-center text-xs text-muted-foreground">
         Kein Medizinprodukt. Bei gesundheitlichen Fragen ärztlichen Rat einholen.
       </p>
