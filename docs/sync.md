@@ -336,10 +336,22 @@ eine schon gelöschte oder zurückgenommene Änderung lebt deshalb nicht wieder 
 etwas verloren geht oder nur ordentlich geändert wurde, sieht man einer Fassung ohne `seen` nicht an: Jede gewöhnliche zweite Änderung
 sähe aus wie ein Konflikt.
 
-**Wo zusammengeführt wird** (dieselben Stellen wie bei Gewicht und Aussehen): `push` auf dem Server, der Pull, `importRecord`. Gestempelt wird
-in `writeRecord`, also bei jedem Schreiben am Gerät.
+**Gestempelt** wird nur in `writeRecord` (`apps/web/src/db/write.ts`), also bei jedem Schreiben am Gerät. Aufrufer geben `seen` und `marks`
+unverändert oder als `null` mit. Die Gerätekennung `UserDb.device` liegt in `kv` (`sync.device`), entsteht beim ersten Öffnen und ist vor
+der ersten Abfrage gelesen; zwei Tabs haben dieselbe. Sie steht nicht in der JSON-Sicherung. Lässt der Speicher sie nicht zu, gilt bis
+zum nächsten Start eine zufällige, und die App öffnet trotzdem.
 
-**Grenzen**: Ohne `seen` gilt Last-Write-Wins. Zwei Geräte mit derselben Gerätekennung (eine kopierte Browser-Datenbank) erkennen einander
+**Zusammengeführt** wird an denselben Stellen wie bei Gewicht und Aussehen:
+
+- `push` auf dem Server: mit der gespeicherten Fassung, egal welche gewinnt, und zwei Fassungen in einer Anfrage miteinander. `applied`
+  und `stale` sagen wie überall, ob die gesendete Version die neuere war. Die Änderungen werden nach allen Tabellen in derselben
+  Transaktion geschrieben (`onConflictDoNothing`), ihr `updatedAt` höchstens die Serverzeit: Sonst wäre ein Grabstein an einer Änderung
+  von einem Gerät mit vorgehender Uhr älter als sie.
+- der Pull (`takeMerged`): auch wenn die Fassung des Geräts die neuere ist. Ist das Ergebnis nicht der Datensatz des Servers, geht es im
+  selben Lauf hoch.
+- `importRecord` (`takeMerged`): die Sicherung ist eine Fassung wie jede andere. Kennt das Gerät alles daraus, bleibt es, wie es ist.
+
+**Grenzen**: Ohne `seen` gilt Last-Write-Wins (jeder Datensatz dieser App hat es; einer, der von außen kommt, braucht eigene Stempel). Zwei Geräte mit derselben Gerätekennung (eine kopierte Browser-Datenbank) erkennen einander
 nicht. `trainingPlans` bleibt bei Last-Write-Wins: Ändern zwei Geräte offline denselben Plan, gilt der spätere ganz; Werte stehen darin
 keine. Lehnt der Server einen Datensatz ab, gilt dasselbe wie überall (Liste in „Daten & Sync“).
 
@@ -442,7 +454,7 @@ LWW anwenden, Cursor speichern, bis hasMore = false
   der nächste Pull bei Cursor 0 und holt das Übersprungene nach; passt dabei alles, verschwindet der
   Merker. „Alles neu vom Server laden“ macht dasselbe von Hand.
 - **Paging:** Jede Tabelle liefert ihre ersten `limit + 1` Zeilen; nach dem Zusammenführen sind die
-  ersten `limit` Änderungen garantiert lückenlos.
+  ersten `limit` Änderungen garantiert vollständig.
 - **Abgelehnte Datensätze:** Das Gerät prüft beim Schreiben dasselbe wie der Server (Zod-Schema und
   feste ID der Tagesdatensätze, `requiredId`), eine Ablehnung bleibt so die Ausnahme (z. B. ein Datensatz
   einer älteren App-Version). Lehnt der Server einen Datensatz ab, löscht das Gerät ihn **hart** (kein
@@ -550,6 +562,7 @@ Die Hauswartung löscht Bilder, die 30 Tage nach dem Hochladen kein Foto mit `pu
 - `packages/shared/test/sync.test.ts`: LWW-Regel, Gleichstand, Grabsteine
 - `packages/shared/test/training-merge.test.ts`: zwei und drei Geräte am selben Termin, jede Regel und zufällige Reihenfolgen;
   `training-plan.test.ts` und `training-clock.test.ts`: die Fachregeln des Trainingsplans
+- `apps/web/test/training-stamps.test.ts`: Gerätekennung, Stempel und Rückgängig auf einem Gerät
 - `packages/shared/test/weight-history.test.ts`: frühere Werte eines Gewichts, jede Regel
 - `apps/api/test/sync.test.ts`: Server: Round-Trip aller Tabellen, Nutzer-Isolation, LWW, Paging über
   Tabellen, ungültige Datensätze, deterministische IDs, Epoche und `reset`
@@ -557,7 +570,8 @@ Die Hauswartung löscht Bilder, die 30 Tage nach dem Hochladen kein Foto mit `pu
   `SyncEngine` gegen die echte API und PostgreSQL (Konflikte, Löschungen, Offline-Phase, 401, abgelehnte Datensätze,
   App-Update nach übersprungenen Änderungen, JSON-Wiederherstellung gegen neuere Serverdaten, Neu-Hochladen nach einem Server-Restore,
   zwei Geräte übernehmen das Foto einer alten Gruppe und eines alten Pakets, geleerte Listen kommen auf beiden zurück,
-  jede Zeile der Tabelle „Gleichzeitige Änderungen“ der Einkaufslisten, zwei Geräte übernehmen dasselbe geplante Gericht, zwei Geräte ändern das Gewicht eines Tages, das Aussehen auf zwei Geräten)
+  jede Zeile der Tabelle „Gleichzeitige Änderungen“ der Einkaufslisten, zwei Geräte übernehmen dasselbe geplante Gericht, zwei Geräte ändern das Gewicht eines Tages, das Aussehen auf zwei Geräten,
+  Trainings auf zwei und drei Geräten mit abgebrochenen Läufen, Sicherungen und zufälligen Reihenfolgen)
 - `packages/shared/test/look.test.ts`, `apps/web/test/look-sync.test.tsx`, `apps/web/e2e/desktop-look-sync.spec.ts`: das
   Aussehen auf mehreren Geräten
 - `apps/web/test/plan.test.ts`: der Wochenplan auf einem Gerät

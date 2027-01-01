@@ -78,7 +78,7 @@ describe('a new list', () => {
     await addDraftPhotos(db, shoppingDraftPhotosKey(id), [jpeg(1)]);
     expect((await localOnlyData(db)).drafts).toBe(1);
     await leaveShoppingList(db, id);
-    expect(await db.kv.count()).toBe(0);
+    expect(await db.kv.where('key').notEqual('sync.device').count()).toBe(0);
     expect(await db.outbox.count()).toBe(0);
 
     const kept = await startNewShoppingList(db);
@@ -89,7 +89,7 @@ describe('a new list', () => {
     await leaveShoppingList(db, kept);
     expect(await readShoppingDraft(db, kept)).toEqual({ text: 'Bro', isNew: false });
     await writeShoppingDraftText(db, kept, '');
-    expect(await db.kv.count()).toBe(0);
+    expect(await db.kv.where('key').notEqual('sync.device').count()).toBe(0);
     expect(await shown(db, kept)).toEqual(['Milch', 'Eier']);
     expect((await readShoppingLists(db)).map((l) => l.name)).toEqual(['']);
   });
@@ -527,6 +527,9 @@ describe('the upgrade from the version before (Dexie v9)', () => {
     const db = new UserDb(name);
     await db.open();
     expect(db.verno).toBe(13);
+    // Opened by this version the database has an id of its own, and nothing else is new.
+    expect((await db.kv.get('sync.device'))?.value).toBe(db.device);
+    await db.kv.delete('sync.device');
     for (const table of Object.keys(V9))
       expect(await db.table(table).toArray(), table).toEqual(before[table]);
     // Nothing is queued by the upgrade itself, and the new tables work at once.

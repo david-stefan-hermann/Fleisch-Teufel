@@ -277,20 +277,20 @@ describe('after the app was ended', () => {
     expect(shown()).toEqual(ALL);
     fireEvent.click(screen.getByRole('button', { name: 'Bearbeiten abbrechen' }));
     expect(field().value).toBe('');
-    await waitFor(async () => expect(await db.kv.count()).toBe(0));
+    await waitFor(async () => expect(await db.kv.where('key').notEqual('sync.device').count()).toBe(0));
     cleanup();
 
     await writeShoppingDraftChange(db, listId, change);
     await open();
     send();
     await expectShown({ 'Ohne Gruppe': ['Brot', 'Sahne', 'Quark', 'Eier'] });
-    expect(await db.kv.count()).toBe(0);
+    expect(await db.kv.where('key').notEqual('sync.device').count()).toBe(0);
   });
 
   it('typing into a change keeps it on the device, never in the entry', async () => {
     await open();
     edit('Milch');
-    expect(await db.kv.count()).toBe(0);
+    expect(await db.kv.where('key').notEqual('sync.device').count()).toBe(0);
     type('Mil\nch');
     await waitFor(async () =>
       expect((await db.kv.get(`shoppingDraftChange:${listId}`))?.value).toMatchObject({ text: 'Mil\nch' }),

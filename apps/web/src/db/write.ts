@@ -7,17 +7,22 @@ import {
   absorbLook,
   absorbWeight,
   incomingWins,
+  isMergedTable,
+  meetTraining,
   nextVersion,
   requiredId,
   stableStringify,
+  stampTraining,
   SYNC_SCHEMAS,
   type AnySyncRecord,
+  type MergedTable,
+  type SessionRow,
   type Settings,
   type SyncRecordMap,
   type SyncTable,
   type WeightEntry,
 } from '@ft/shared';
-import Dexie, { type Transaction } from 'dexie';
+import Dexie, { type Table, type Transaction } from 'dexie';
 import type { Change, UserDb } from './dexie';
 
 /**
@@ -185,17 +190,20 @@ async function writeRecord<T extends SyncTable>(
     const deleted = input.deleted ?? false;
     // Nothing is left to bring back (an undo that comes after the final deletion).
     if (!deleted && prev && isEmptied(table, prev) && isEmptied(table, input)) return undefined;
-    const record = {
+    const next = {
       ...input,
       // A live record is never purged: deleting it again puts it back into the trash.
       ...(isPurgeable(table) && { purgedAt: deleted ? (input.purgedAt ?? null) : null }),
       deleted,
       updatedAt: nextVersion(prev?.updatedAt, now()),
     } as SyncRecordMap[T];
+    const record = isMergedTable(table)
+      ? (stampTraining(table, prev as SessionRow | undefined, next as SessionRow, db.device) as typeof next)
+      : next;
     // Validate before it can ever reach the server (a rejected record would be dropped there).
     validate(table, record);
     await t.put(record);
-    await db.outbox.put({ key: `${table}:${record.id}`, table, id: record.id, updatedAt: record.updatedAt });
+    await queueRecord(db, table, record);
     track(table, prev, record);
     return record;
   });
@@ -211,7 +219,8 @@ function validate(table: SyncTable, record: SyncRecordMap[SyncTable]): void {
 /**
  * Takes a record from a JSON backup as it is, with the version it had (`updatedAt` is kept), so the
  * last-write-wins rule decides against the device and later the server: a newer change or deletion
- * there always beats the backup. A weight that is replaced stays among the day's earlier ones (`absorbWeight`).
+ * there always beats the backup. A weight that is replaced stays among the day's earlier ones (`absorbWeight`);
+ * a training session or row is merged with the one of the device (`takeMerged`).
  * Returns false when the device's record wins (nothing written).
  */
 export async function importRecord<T extends SyncTable>(
@@ -220,9 +229,14 @@ export async function importRecord<T extends SyncTable>(
   backup: SyncRecordMap[T],
 ): Promise<boolean> {
   validate(table, backup);
-  return db.transaction('rw', [db.syncTable(table), db.outbox], async () => {
+  return db.transaction('rw', takenTables(db, [table]), async () => {
     const t = db.syncTable(table);
     const local = await t.get(backup.id);
+    if (isMergedTable(table) && local) {
+      const taken = await takeMerged(db, table, local, backup);
+      if (taken !== local) await queueRecord(db, table, taken);
+      return taken !== local;
+    }
     if (!incomingWins(local, backup)) return false;
     const record =
       table === 'weightEntries' && local
@@ -231,9 +245,44 @@ export async function importRecord<T extends SyncTable>(
           ? absorbLook(backup as Settings, local as Settings)
           : backup;
     await t.put(record);
-    await db.outbox.put({ key: `${table}:${record.id}`, table, id: record.id, updatedAt: record.updatedAt });
+    await queueRecord(db, table, record);
     return true;
   });
+}
+
+/** Puts a stored record into the outbox, inside the transaction that stored it. */
+export const queueRecord = (db: UserDb, table: SyncTable, { id, updatedAt }: AnySyncRecord) =>
+  db.outbox.put({ key: `${table}:${id}`, table, id, updatedAt });
+
+/** The tables that taking in records of `tables` writes (pull, backup), for the transaction around it. */
+export const takenTables = (db: UserDb, tables: readonly SyncTable[]): Table[] => [
+  ...new Set<Table>([
+    ...tables.map((t) => db.syncTable(t)),
+    ...(tables.some(isMergedTable) ? [db.syncTable('trainingChanges')] : []),
+    db.outbox,
+  ]),
+];
+
+/**
+ * Takes in another version of a training session or row (pull, backup) in the place of last write wins: both are
+ * merged (`mergeTraining`), and a value that gave way is stored as a change, unless that change is known, a deleted
+ * one too. Returns the record that is stored now, `local` itself when nothing was to be taken; whether it has to go
+ * up is up to the caller, the changes are in the outbox. Inside a transaction over `takenTables`.
+ */
+export async function takeMerged(
+  db: UserDb,
+  table: MergedTable,
+  local: AnySyncRecord,
+  incoming: AnySyncRecord,
+): Promise<AnySyncRecord> {
+  const { record, lost } = meetTraining(table, local as SessionRow, incoming as SessionRow);
+  if (record !== local) await db.syncTable(table).put(record);
+  for (const change of lost) {
+    if (await db.trainingChanges.get(change.id)) continue;
+    await db.trainingChanges.put(change);
+    await queueRecord(db, 'trainingChanges', change);
+  }
+  return record;
 }
 
 /** Soft delete (tombstone) so the deletion syncs to other devices. */

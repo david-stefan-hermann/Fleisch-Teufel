@@ -9,6 +9,7 @@ import {
   absorbedCount,
   absorbedShown,
   historyUndone,
+  isMergedTable,
   stableStringify,
   type AnySyncRecord,
   type DayNote,
@@ -64,13 +65,20 @@ function versionNow(db: UserDb, c: RecordChange): number {
 const same = (a: AnySyncRecord, b: AnySyncRecord) =>
   stableStringify({ ...a, updatedAt: 0 }) === stableStringify({ ...b, updatedAt: 0 });
 
+/** Without what every write leaves in a training session or row (`stampTraining`): it says nothing about the content. */
+const unstamped = (table: SyncTable, r: AnySyncRecord): AnySyncRecord =>
+  isMergedTable(table) ? ({ ...r, seen: null, marks: null } as AnySyncRecord) : r;
+
 /** Without the empty fields: one an older app version never wrote reads the same as `null`. */
 const filled = (r: AnySyncRecord) =>
   Object.fromEntries(Object.entries(r).filter(([, value]) => value !== null)) as unknown as AnySyncRecord;
 
 /** Whether a save wrote other values over stored ones; false for one that only created or changed nothing. */
 export const replaces = (change: Change): boolean =>
-  change.some(({ prev, record }) => prev && !same(filled(prev), filled(record)));
+  change.some(
+    ({ table, prev, record }) =>
+      prev && !same(filled(unstamped(table, prev)), filled(unstamped(table, record))),
+  );
 
 /**
  * Two saves of the same records in a row as one, back to what the first replaced. When something else was
@@ -99,7 +107,7 @@ export function joined(db: UserDb, first: Change | null, next: Change): Change {
 const sameIn = (table: SyncTable, a: AnySyncRecord, b: AnySyncRecord) =>
   table === 'weightEntries'
     ? same({ ...a, history: null } as never, { ...b, history: null } as never)
-    : same(a, b);
+    : same(unstamped(table, a), unstamped(table, b));
 
 /**
  * Whether the record is still what the save wrote. An older version with the same content is it, too: the sync

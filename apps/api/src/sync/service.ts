@@ -7,7 +7,8 @@
  * sequence values become visible in commit order, so a puller can never skip a lower value that
  * commits later. A weight keeps the values of the version that lost (`absorbWeight`), so the change of
  * another device, or of an app version that does not know the field, does not vanish; the settings
- * keep the later choices of how the app looks the same way (`absorbLook`).
+ * keep the later choices of how the app looks the same way (`absorbLook`). Of a training session or one of its
+ * rows both versions are merged (`mergeTraining`); a value that had to give way becomes a `trainingChanges` record.
  *
  * Pull: returns records with change_seq > cursor across all tables, merged in sequence order. All
  * tables are read in one repeatable-read transaction (one snapshot).
@@ -22,8 +23,10 @@ import {
   absorbWeight,
   CLOCK_AHEAD,
   incomingWins,
+  isMergedTable,
   MAX_CLOCK_AHEAD_MS,
   MAX_PULL_RECORDS,
+  meetTraining,
   requiredId,
   SYNC_SCHEMAS,
   SYNC_TABLES,
@@ -31,8 +34,10 @@ import {
   type PullResult,
   type PushRequest,
   type PushResult,
+  type SessionRow,
   type Settings,
   type SyncTable,
+  type TrainingChange,
   type WeightEntry,
 } from '@ft/shared';
 import { and, asc, eq, getTableColumns, gt, inArray, sql } from 'drizzle-orm';
@@ -43,6 +48,9 @@ import { log } from '../log.js';
 
 /** Column name as created by Drizzle's `casing: 'snake_case'` (keys carry no explicit names). */
 const snakeCase = (key: string) => key.replace(/[A-Z]/g, (m) => `_${m.toLowerCase()}`);
+
+/** Rows of one insert: PostgreSQL takes 65,535 parameters, and one training row can lose every set. */
+const LOST_CHUNK = 1000;
 
 type AnyTable = (typeof syncTables)[SyncTable];
 
@@ -76,6 +84,16 @@ export async function push(
 ): Promise<PushResult> {
   const result: PushResult = { applied: 0, stale: [], rejected: [], serverTime: now };
 
+  /** Training values that gave way to another version, by id (the first one found stays). */
+  const lost = new Map<string, TrainingChange>();
+  /** The version that counts of a stored and an arriving one; `stored` itself when nothing of the other goes in. */
+  const meet = (name: SyncTable, stored: AnySyncRecord | undefined, rec: AnySyncRecord): AnySyncRecord => {
+    if (!stored || !isMergedTable(name)) return incomingWins(stored, rec) ? rec : stored!;
+    const merged = meetTraining(name, stored as SessionRow, rec as SessionRow);
+    for (const c of merged.lost) if (!lost.has(c.id)) lost.set(c.id, c);
+    return merged.record;
+  };
+
   // Validate and group; within one batch the winning version per id survives.
   const byTable = new Map<SyncTable, Map<string, AnySyncRecord>>();
   for (const { table: name, data } of req.records) {
@@ -100,7 +118,7 @@ export async function push(
       continue;
     }
     const m = byTable.get(name) ?? new Map<string, AnySyncRecord>();
-    if (incomingWins(m.get(rec.id), rec)) m.set(rec.id, rec);
+    m.set(rec.id, meet(name, m.get(rec.id), rec));
     byTable.set(name, m);
   }
   // Without this line nobody notices that a device keeps records the server refuses (ids and
@@ -137,6 +155,9 @@ export async function push(
           const [winner, loser] = (wins ? [rec, stored] : [stored, rec]) as [Settings, Settings];
           const kept = absorbLook(winner, loser);
           if (wins || kept !== winner) winners.push(kept);
+        } else if (isMergedTable(name) && stored) {
+          const kept = meet(name, stored, rec);
+          if (kept !== stored) winners.push(kept);
         } else if (wins) winners.push(rec);
       }
       if (winners.length === 0) continue;
@@ -152,6 +173,19 @@ export async function push(
         .values(winners.map((w) => ({ ...w, userId, changeSeq: sql`nextval('sync_seq')` })) as any)
         .onConflictDoUpdate({ target: [t.userId, t.id], set });
     }
+    // Last, so a version of the change that came along counts. One that is there stays as it is, a deleted one too.
+    // Not from the future (the clock of a device was ahead): its deletion would be older and never count.
+    const changes = [...lost.values()].map((c) => ({
+      ...c,
+      updatedAt: Math.min(c.updatedAt, now),
+      userId,
+      changeSeq: sql`nextval('sync_seq')`,
+    }));
+    for (let i = 0; i < changes.length; i += LOST_CHUNK)
+      await tx
+        .insert(syncTables.trainingChanges)
+        .values(changes.slice(i, i + LOST_CHUNK))
+        .onConflictDoNothing();
   });
   return result;
 }

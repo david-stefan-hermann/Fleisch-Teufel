@@ -10,11 +10,19 @@ import {
   shoppingGroupKey,
   SYNC_TABLES,
   earlierWeights,
+  sessionEntryId,
+  shortId,
+  shownSets,
+  trainingRowId,
   uuidv7,
   type ExerciseEntry,
   type FoodEntry,
   type Look,
+  type SessionRow,
+  type SetCell,
   type ShoppingEntry,
+  type TrainingChange,
+  type TrainingSession,
 } from '@ft/shared';
 import { gt, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -83,20 +91,26 @@ import {
 import { SyncEngine, type SyncEngineOptions } from '../../web/src/sync/syncEngine';
 import { createTestContext, registeredClient, TestClient, type TestCtx } from './helpers.js';
 
+/** Rounds of the random test of two devices and more at one training, some seconds altogether. */
+const RANDOM_RUNS = 60;
+
 let ctx: TestCtx;
 let cookie: string;
 
 beforeAll(async () => {
   // The steps import trusts the phone's date only near the server's: its day is 2026-10-08 here.
-  ctx = await createTestContext({ clock: () => Date.parse('2026-10-08T12:00:00Z') });
+  ctx = await createTestContext({
+    clock: () => Date.parse('2026-10-08T12:00:00Z'),
+    env: { ALLOW_REGISTRATION: 'true' },
+  });
   cookie = (await registeredClient(ctx, 'device@example.com')).cookie!;
 });
 afterAll(() => ctx.close());
 
-/** The test API with the account's cookie. */
-async function server(path: string, init?: RequestInit): Promise<Response> {
+/** The test API with the account's cookie (`as`: that of another account). */
+async function server(path: string, init?: RequestInit, as = cookie): Promise<Response> {
   const headers = new Headers(init?.headers);
-  headers.set('cookie', cookie);
+  headers.set('cookie', as);
   return ctx.app.request(path, { ...init, headers });
 }
 
@@ -108,6 +122,9 @@ function device(
     db?: UserDb;
     calls?: string[];
     onReset?: SyncEngineOptions['onReset'];
+    as?: string;
+    /** Runs when the server has answered, before the device hears of it; may throw (connection lost). */
+    after?: (path: string) => void | Promise<void>;
   } = {},
 ) {
   const db = opts.db ?? new UserDb(`${name}-${uuidv7()}`);
@@ -118,7 +135,9 @@ function device(
     fetch: async (path, init) => {
       if (opts.online && !opts.online()) throw new TypeError('Failed to fetch');
       opts.calls?.push(path);
-      return server(path, init);
+      const res = await server(path, init, opts.as);
+      await opts.after?.(path);
+      return res;
     },
   });
   return { db, engine };
@@ -2102,6 +2121,661 @@ describe('device ↔ server sync', () => {
       await c.engine.sync();
       expect(await c.db.planEntries.get(id)).toMatchObject({ deleted: false });
       expect(await c.db.planEntries.get(gone[0]!)).toMatchObject({ deleted: true });
+    });
+  });
+
+  describe('training sessions on two devices', () => {
+    let as: string;
+    beforeAll(async () => {
+      as = (await registeredClient(ctx, 'training@example.com')).cookie!;
+    });
+    type Device = ReturnType<typeof device>;
+    const later = () => new Promise((r) => setTimeout(r, 3));
+    const cell = (l: string | null, r: string | null, over: Partial<SetCell> = {}): SetCell => ({
+      ...{ l, r, done: true, at: 1, open: null, auto: false },
+      ...over,
+    });
+    const typed = (l: string, r: string) => cell(l, r, { done: false, at: null });
+    /** A set finishing wrote because nobody did it. */
+    const out = (open: SetCell['open'] = null) => cell('x', 'x', { done: false, at: null, auto: true, open });
+    const swap = (name: string, sets: SessionRow['sets'] = {}): SessionRow['by'] => ({
+      ...{ name, clip: null, from: 8, to: 12, seconds: false },
+      sets,
+    });
+    const clock = (...t: number[]): TrainingSession['log'] =>
+      t.map((at, i) => ({ t: at, kind: i === 0 ? 'start' : i % 2 ? 'pause' : 'resume' }));
+
+    /** A session with two exercises, begun on `a` and known to `b`; `c` is a third device that knows nothing yet. */
+    async function begun(opts: Parameters<typeof device>[1] = {}) {
+      // Nothing of the case before is left: new devices have little to fetch.
+      for (const t of ['trainingPlans', 'trainingSessions', 'trainingRows', 'trainingChanges'] as const)
+        await ctx.db.delete(syncTables[t]);
+      const [a, b] = [device('training-a', { ...opts, as }), device('training-b', { as })];
+      const unitId = shortId();
+      const sessionId = `ts:${unitId}:2026-10-07:0`;
+      const [ex1, ex2] = [shortId(), shortId()];
+      const rowOf = (exerciseId: string, name: string) => ({
+        ...{
+          id: trainingRowId(sessionId, exerciseId),
+          sessionId,
+          exerciseId,
+          name,
+          position: 0,
+          extra: false,
+        },
+        ...{ target: null, added: null, skipped: false, by: null, sets: {}, seen: null, marks: null },
+      });
+      await saveRecord(a.db, 'trainingSessions', {
+        ...{ id: sessionId, planId: 'plan', unitId, unitName: null, date: '2026-10-07', state: 'open' },
+        ...{ log: clock(100), baseMs: null, minutes: null, logged: null, seen: null, marks: null },
+        purgedAt: null,
+      });
+      const [row1, row2] = [rowOf(ex1, 'Rudern'), rowOf(ex2, 'Kniebeuge')];
+      await saveRecord(a.db, 'trainingRows', row1);
+      await saveRecord(a.db, 'trainingRows', row2);
+      await a.engine.sync();
+      await b.engine.sync();
+      const row = (d: Device, id = row1.id) => d.db.trainingRows.get(id) as Promise<SessionRow>;
+      const session = (d: Device) => d.db.trainingSessions.get(sessionId) as Promise<TrainingSession>;
+      const setRow = (d: Device, patch: Partial<SessionRow>, id = row1.id) =>
+        patchRecord(d.db, 'trainingRows', id, patch);
+      /** Enters one set, over the row as the device has it. */
+      const set = async (d: Device, key: string, value: SetCell, id = row1.id) =>
+        setRow(d, { sets: { ...(await row(d, id)).sets, [key]: value } }, id);
+      const setSession = (d: Device, patch: Partial<TrainingSession>) =>
+        patchRecord(d.db, 'trainingSessions', sessionId, patch);
+      const all = async (d: Device) => {
+        const of = <T extends { id: string }>(list: T[]) => list.sort((x, y) => (x.id < y.id ? -1 : 1));
+        return {
+          session: await session(d),
+          rows: of(await d.db.trainingRows.where('sessionId').equals(sessionId).toArray()),
+          changes: of(await d.db.trainingChanges.where('sessionId').equals(sessionId).toArray()),
+        };
+      };
+      /** Syncs in turn, then everybody (the server and a new device too) has to have the same. */
+      const settle = async (...order: Device[]) => {
+        const devices = order.length ? order : [a, b];
+        for (const d of [...devices, ...devices]) await d.engine.sync();
+        const fresh = device('training-fresh', { as });
+        await fresh.engine.sync();
+        const expected = await all(fresh);
+        for (const d of devices) {
+          expect(await all(d)).toEqual(expected);
+          expect(await d.db.outbox.count()).toBe(0);
+          expect(d.engine.getState()).toMatchObject({ rejected: 0, needsUpdate: false });
+          expect((await d.engine.sync()).pulled).toBe(0);
+        }
+        return { ...expected, row: expected.rows.find((r) => r.id === row1.id)! };
+      };
+      return { a, b, sessionId, row1, row2, row, session, setRow, set, setSession, settle, all };
+    }
+    /** What lost, short: place, what was there, what counts instead. */
+    const lostOf = (changes: TrainingChange[]) =>
+      changes
+        .filter((c) => c.lost && !c.deleted)
+        .map((c) => [c.place.replace(/^row:[a-z0-9]{10}/, 'row'), c.before?.l, c.after?.l]);
+
+    // Who syncs first must not matter.
+    describe.each([['a'], ['b']] as const)('%s syncs first', (who) => {
+      const start = async () => {
+        const t = await begun();
+        return { ...t, done: () => (who === 'a' ? t.settle(t.a, t.b) : t.settle(t.b, t.a)) };
+      };
+
+      it('different exercises: both stay', async () => {
+        const { a, b, row2, set, done } = await start();
+        await set(a, '1', cell('60', '10'));
+        await set(b, '1', cell('90', '8'), row2.id);
+        const { rows, changes } = await done();
+        expect(rows.map((r) => r.sets['1']?.l).sort()).toEqual(['60', '90']);
+        expect(changes).toEqual([]);
+      });
+
+      it('different sets of one exercise: both stay', async () => {
+        const { a, b, set, done } = await start();
+        await set(a, '1', cell('60', '10'));
+        await later();
+        await set(b, '2', cell('65', '8'));
+        const { row, changes } = await done();
+        expect([row.sets['1']?.l, row.sets['2']?.l]).toEqual(['60', '65']);
+        expect(changes).toEqual([]);
+      });
+
+      it('the same set: the later one counts, the other is kept, in an open session too', async () => {
+        const { a, b, set, done } = await start();
+        await set(a, '1', cell('60', '10'));
+        await later();
+        await set(b, '1', cell('65', '8'));
+        const { row, changes } = await done();
+        expect(row.sets['1']).toMatchObject({ l: '65', r: '8' });
+        expect(lostOf(changes)).toEqual([['row/1', '60', '65']]);
+        expect(changes[0]).toMatchObject({ kind: 'value', label: 'Rudern, Satz 1', lost: true });
+      });
+
+      it('the same set: done beats typed later', async () => {
+        const { a, b, set, done } = await start();
+        await set(a, '1', cell('60', '10'));
+        await later();
+        await set(b, '1', typed('65', '8'));
+        const { row, changes } = await done();
+        expect(row.sets['1']).toMatchObject({ l: '60', done: true });
+        expect(lostOf(changes)).toEqual([['row/1', '65', '60']]);
+      });
+
+      it.each([['skipped'], ['deleted']] as const)('%s on one, a set done on the other', async (field) => {
+        const { a, b, set, setRow, done } = await start();
+        await set(b, '1', cell('60', '10'));
+        await later();
+        await setRow(a, { [field]: true });
+        const { row } = await done();
+        expect(row).toMatchObject({ skipped: false, deleted: false });
+        expect(row.sets['1']).toMatchObject({ l: '60', done: true });
+      });
+
+      it('replaced on one, the original done on the other', async () => {
+        const { a, b, set, setRow, done } = await start();
+        await set(b, '1', cell('60', '10'));
+        await later();
+        await setRow(a, { by: swap('Klimmzug') });
+        const { row, changes } = await done();
+        expect(row.by).toBeNull();
+        expect(row.sets['1']?.l).toBe('60');
+        expect(changes).toEqual([]);
+      });
+
+      it('both done: the later one shows, the whole other row is kept', async () => {
+        const { a, b, set, setRow, done } = await start();
+        await set(b, '1', cell('60', '10'));
+        await later();
+        await setRow(a, { by: swap('Klimmzug', { '1': cell('5', '9') }) });
+        const { row, changes } = await done();
+        expect(row.by).toMatchObject({ name: 'Klimmzug', sets: { '1': { l: '5' } } });
+        expect(changes).toHaveLength(1);
+        expect(changes[0]).toMatchObject({ kind: 'row', label: 'Rudern', lost: true });
+        expect(changes[0]!.before).toMatchObject({ by: null, sets: { '1': { l: '60' } } });
+      });
+
+      it('a tick here, a pause there: both stay', async () => {
+        const { a, b, set, setSession, done } = await start();
+        await set(a, '1', cell('60', '10'));
+        await setSession(b, { log: clock(100, 200) });
+        const { row, session, changes } = await done();
+        expect(row.sets['1']?.l).toBe('60');
+        expect(session.log).toHaveLength(2);
+        expect(changes).toEqual([]);
+      });
+
+      it('the same clock: the later one as a whole, the other is kept', async () => {
+        const { a, b, setSession, done } = await start();
+        await setSession(a, { log: clock(100, 200) });
+        await later();
+        await setSession(b, { log: clock(100, 300, 400) });
+        const { session, changes } = await done();
+        expect(session.log).toEqual(clock(100, 300, 400));
+        expect(changes).toHaveLength(1);
+        expect(changes[0]).toMatchObject({ kind: 'time', lost: true, before: { log: clock(100, 200) } });
+      });
+
+      it('finished here, ticked there afterwards: finished, with the tick and every value', async () => {
+        const { a, b, set, setRow, setSession, done } = await start();
+        await set(a, '1', cell('60', '10'));
+        await setSession(a, { state: 'done', minutes: 50, logged: true });
+        // Set 2 taken over from last time, sets 3 and 4 not done, the load of 4 typed.
+        const { sets } = (await a.db.trainingRows.toArray()).find((r) => r.sets['1']?.l === '60')!;
+        const taken = cell('62', '9', { auto: true });
+        await setRow(a, { sets: { ...sets, '2': taken, '3': out(), '4': out({ l: '64', r: null }) } });
+        await later();
+        await set(b, '3', cell('70', '6'));
+        const { row, session, changes } = await done();
+        expect(session).toMatchObject({ state: 'done', minutes: 50, logged: true });
+        expect(['1', '2', '3', '4'].map((k) => row.sets[k]?.l)).toEqual(['60', '62', '70', 'x']);
+        expect(row.sets['4']?.open).toEqual({ l: '64', r: null });
+        expect(changes).toEqual([]);
+      });
+
+      it('finished here, paused there afterwards: finished, the other clock is kept', async () => {
+        const { a, b, setSession, done } = await start();
+        await setSession(a, { state: 'done', minutes: 50, logged: true });
+        await later();
+        await setSession(b, { log: clock(100, 900) });
+        const { session, changes } = await done();
+        expect(session).toMatchObject({ state: 'done', minutes: 50, logged: true });
+        expect(changes.map((c) => [c.kind, c.before?.log])).toEqual([['time', clock(100, 900)]]);
+      });
+
+      it('finished on both: one session, one diary entry, the other duration is kept', async () => {
+        const { a, b, sessionId, setSession, done } = await start();
+        const entryId = sessionEntryId(sessionId);
+        for (const [d, minutes] of [
+          [a, 50],
+          [b, 55],
+        ] as const) {
+          await setSession(d, { state: 'done', minutes, logged: true });
+          const { updatedAt: _u, deleted: _d, ...training } = strayStepsCopy();
+          await saveRecord(d.db, 'exerciseEntries', {
+            ...{ ...training, id: entryId, groupId: entryId, groupName: 'A1', typeKey: 'strength', minutes },
+            ...{ steps: null, distanceM: null },
+          });
+          await later();
+        }
+        const { session, changes } = await done();
+        expect(session).toMatchObject({ state: 'done', minutes: 55 });
+        expect(changes.map((c) => [c.kind, c.before?.minutes])).toEqual([['time', 50]]);
+        for (const d of [a, b])
+          expect((await d.db.exerciseEntries.toArray()).filter((e) => e.id === entryId)).toMatchObject([
+            { minutes: 55 },
+          ]);
+      });
+
+      it('deleted here, a value changed there: deleted, and the value comes back with it', async () => {
+        const { a, b, sessionId, set, setSession, done } = await start();
+        await setSession(a, { deleted: true });
+        await later();
+        await set(b, '1', cell('60', '10'));
+        await setSession(b, { log: clock(100, 200) });
+        const gone = await done();
+        expect(gone.session).toMatchObject({ deleted: true });
+        expect(gone.row).toMatchObject({ deleted: false, sets: { '1': { l: '60' } } });
+        await restoreRecord(a.db, 'trainingSessions', sessionId);
+        const back = await done();
+        expect(back.session).toMatchObject({ deleted: false, log: clock(100, 200) });
+        expect(back.row.sets['1']?.l).toBe('60');
+      });
+
+      it('an undo never takes back what the other device wrote there meanwhile', async () => {
+        const { a, b, row1, set, done } = await start();
+        const change = await changing(a.db, [a.db.trainingRows], () => set(a, '1', cell('60', '10')));
+        await done();
+        await set(b, '1', cell('65', '8'));
+        await done();
+        expect(await undoChange(a.db, change)).toBe(false);
+        expect((await a.db.trainingRows.get(row1.id))?.sets['1']?.l).toBe('65');
+      });
+
+      it('begun on both without knowing of each other: one session with the sets of both', async () => {
+        const { a, sessionId, row1, done } = await start();
+        // A new day on both, the same unit.
+        const id = sessionId.replace('2026-10-07', '2026-10-09');
+        const rowId = trainingRowId(id, row1.exerciseId);
+        const base = (await a.db.trainingSessions.get(sessionId))!;
+        const b = device('training-begin-b', { as });
+        for (const [d, key] of [
+          [a, '1'],
+          [b, '2'],
+        ] as const) {
+          await saveRecord(d.db, 'trainingSessions', { ...base, id, seen: null, marks: null });
+          const sets = { [key]: cell(`v${key}`, '8') };
+          await saveRecord(d.db, 'trainingRows', { ...row1, id: rowId, sessionId: id, sets });
+          await later();
+        }
+        await done();
+        for (const d of who === 'a' ? [a, b, a, b] : [b, a, b, a]) await d.engine.sync();
+        const row = await a.db.trainingRows.get(rowId);
+        expect(Object.keys(row!.sets).sort()).toEqual(['1', '2']);
+        expect(await b.db.trainingRows.get(rowId)).toEqual(row);
+      });
+    });
+
+    it('three devices at the same set: one counts, the values of the other two are kept', async () => {
+      const { a, b, set, settle } = await begun();
+      const c = device('training-c', { as });
+      await c.engine.sync();
+      for (const [d, l] of [
+        [a, '60'],
+        [b, '65'],
+        [c, '70'],
+      ] as const) {
+        await set(d, '1', cell(l, '10'));
+        await later();
+      }
+      const { row, changes } = await settle(b, c, a);
+      expect(row.sets['1']?.l).toBe('70');
+      expect(
+        lostOf(changes)
+          .map((x) => x[1])
+          .sort(),
+      ).toEqual(['60', '65']);
+    });
+
+    it('the answer of a push never arrives: sent again it changes nothing', async () => {
+      let drop: 'push' | 'pull' | null = null;
+      const t = await begun({
+        after: (path) => {
+          if (drop && path.startsWith(`/api/sync/${drop}`)) throw new TypeError('Failed to fetch');
+        },
+      });
+      const { a, b, set, settle } = t;
+      await set(b, '1', cell('60', '10'));
+      await b.engine.sync();
+      await later();
+      await set(a, '1', cell('65', '8'));
+      for (const part of ['push', 'push', 'pull'] as const) {
+        drop = part;
+        await expect(a.engine.sync()).rejects.toThrow();
+      }
+      // Typed on while the server already has the merged row.
+      await set(a, '2', cell('67', '7'));
+      drop = null;
+      const { row, changes } = await settle();
+      expect([row.sets['1']?.l, row.sets['2']?.l]).toEqual(['65', '67']);
+      expect(lostOf(changes)).toEqual([['row/1', '60', '65']]);
+    });
+
+    it('a set entered while the push or the pull is on its way is not lost', async () => {
+      const typing: { at: string | null; write: () => Promise<unknown> } = {
+        at: null,
+        write: async () => {},
+      };
+      const t = await begun({
+        after: async (path) => {
+          if (!typing.at || !path.startsWith(typing.at)) return;
+          typing.at = null;
+          await typing.write();
+        },
+      });
+      const { a, b, set, settle } = t;
+      await set(b, '1', cell('60', '10'));
+      await b.engine.sync();
+      await set(a, '2', cell('65', '8'));
+      typing.write = () => set(a, '3', cell('70', '7'));
+      typing.at = '/api/sync/push';
+      await a.engine.sync();
+      await set(b, '4', cell('75', '6'));
+      await b.engine.sync();
+      typing.write = () => set(a, '5', cell('80', '5'));
+      typing.at = '/api/sync/pull';
+      await a.engine.sync();
+      const { row, changes } = await settle();
+      expect(Object.keys(row.sets).sort()).toEqual(['1', '2', '3', '4', '5']);
+      expect(changes).toEqual([]);
+    });
+
+    it('what is merged on a device goes up in the same run, also when nothing there was waiting', async () => {
+      const { a, b, row1, set } = await begun();
+      await set(b, '1', cell('60', '10'));
+      await b.engine.sync();
+      await set(a, '2', cell('65', '8'));
+      await a.db.outbox.clear();
+      await a.engine.sync();
+      await b.engine.sync();
+      expect(Object.keys((await b.db.trainingRows.get(row1.id))!.sets)).toEqual(['1', '2']);
+      expect(await b.db.trainingRows.get(row1.id)).toEqual(await a.db.trainingRows.get(row1.id));
+      expect(await a.db.outbox.count()).toBe(0);
+    });
+
+    it('two versions of a row in one request are merged, and a deleted change never comes back', async () => {
+      const { a, b, row1, set, settle } = await begun();
+      await set(a, '1', cell('60', '10'));
+      await later();
+      await set(b, '1', cell('65', '8'));
+      const records = [await a.db.trainingRows.get(row1.id), await b.db.trainingRows.get(row1.id)].map(
+        (data) => ({ table: 'trainingRows', data }),
+      );
+      const send = async () => {
+        const res = await server(
+          '/api/sync/push',
+          {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ records }),
+          },
+          as,
+        );
+        expect(await res.json()).toMatchObject({ rejected: [] });
+      };
+      await send();
+      // Both values are at the server before one of the two devices says a word.
+      const c = device('training-twin-c', { as });
+      await c.engine.sync();
+      expect((await c.db.trainingRows.get(row1.id))?.sets['1']?.l).toBe('65');
+      expect(lostOf(await c.db.trainingChanges.toArray())).toEqual([['row/1', '60', '65']]);
+      const { row, changes } = await settle();
+      expect(row.sets['1']?.l).toBe('65');
+      expect(lostOf(changes)).toEqual([['row/1', '60', '65']]);
+      await deleteRecord(a.db, 'trainingChanges', changes[0]!.id);
+      await settle();
+      await send();
+      const after = await settle();
+      expect(after.row).toEqual(row);
+      expect(after.changes).toMatchObject([{ deleted: true }]);
+    });
+
+    it('a device whose clock is ahead loses nothing, and its change can be deleted', async () => {
+      const { a, b, set, settle } = await begun();
+      a.db.clockOffset = 3_600_000;
+      await set(a, '1', typed('60', '10'));
+      await set(a, '2', cell('62', '10'));
+      await set(b, '1', cell('65', '8'));
+      const { row, changes } = await settle();
+      expect([row.sets['1']?.l, row.sets['2']?.l]).toEqual(['65', '62']);
+      expect(lostOf(changes)).toEqual([['row/1', '60', '65']]);
+      // Seen by both, so the change made afterwards counts, whatever the clock said.
+      await set(b, '2', cell('70', '8'));
+      await deleteRecord(b.db, 'trainingChanges', changes[0]!.id);
+      const after = await settle();
+      expect(after.row.sets['2']?.l).toBe('70');
+      expect(after.changes).toMatchObject([{ deleted: true }]);
+    });
+
+    it('reaches an app that learned the tables with its update, which disturbs nothing before', async () => {
+      const { a, b, sessionId, row1, set, settle } = await begun();
+      const db = new UserDb(`training-reader-${uuidv7()}`);
+      const old = new SyncEngine(db, {
+        appVersion: '1',
+        fetch: async (path, init) => {
+          const res = await server(path, init, as);
+          if (!path.startsWith('/api/sync/pull')) return res;
+          const body = (await res.json()) as { changes: { table: string }[] };
+          for (const c of body.changes)
+            if (/^training(Plans|Sessions|Rows|Changes)$/.test(c.table)) c.table = 'unknownToThisVersion';
+          return new Response(JSON.stringify(body), { status: 200 });
+        },
+      });
+      await set(a, '1', cell('60', '10'));
+      await later();
+      await set(b, '1', cell('65', '8'));
+      await settle();
+      const food = entry({ name: 'Von der alten App' });
+      await saveRecord(db, 'foodEntries', food);
+      await old.sync();
+      expect(old.getState()).toMatchObject({ needsUpdate: true, rejected: 0 });
+      expect([await db.trainingRows.count(), await db.trainingChanges.count()]).toEqual([0, 0]);
+      await a.engine.sync();
+      expect(await a.db.foodEntries.get(food.id)).toMatchObject({ name: 'Von der alten App' });
+      const updated = device('training-reader', { appVersion: '2', db, as });
+      await updated.engine.sync();
+      expect(await db.trainingRows.get(row1.id)).toEqual(await a.db.trainingRows.get(row1.id));
+      expect(await db.trainingSessions.get(sessionId)).toEqual(await a.db.trainingSessions.get(sessionId));
+      expect(await db.trainingChanges.where('sessionId').equals(sessionId).count()).toBe(1);
+      await settle(a, b, updated);
+    });
+
+    describe('a backup', () => {
+      it('on a device with newer data undoes nothing', async () => {
+        const { a, b, sessionId, set, setSession, settle, all } = await begun();
+        await set(a, '1', cell('60', '10'));
+        await settle();
+        const backup = await createBackup(a.db, 'test');
+        await set(b, '1', cell('65', '8'));
+        await setSession(b, { deleted: true });
+        await settle();
+        const before = await all(b);
+        await restoreBackup(b.db, backup);
+        expect(await all(b)).toEqual(before);
+        expect(await b.db.outbox.count()).toBe(0);
+        const { row, changes } = await settle();
+        expect(row.sets['1']?.l).toBe('65');
+        expect(changes).toEqual([]);
+        // The same on a device that restores before it ever synced.
+        const c = device('training-backup-c', { as });
+        await restoreBackup(c.db, backup);
+        await settle(c, a, b);
+        expect(await c.db.trainingSessions.get(sessionId)).toMatchObject({ deleted: true });
+      });
+
+      it.each([['older'], ['newer']] as const)(
+        'with values that never reached the server, %s than those of the device: nothing is lost',
+        async (age) => {
+          const { a, b, set, settle } = await begun();
+          const write = async () => {
+            await set(a, '1', cell('60', '10'));
+            await set(a, '2', cell('62', '10'));
+          };
+          if (age === 'older') await write();
+          await later();
+          await set(b, '1', cell('65', '8'));
+          await set(b, '3', cell('67', '8'));
+          await later();
+          if (age === 'newer') await write();
+          const backup = await createBackup(a.db, 'test');
+          await b.engine.sync();
+          expect((await restoreBackup(b.db, backup)).restored).toBe(1);
+          expect(await b.db.outbox.count()).toBe(2);
+          const c = device('training-backup-d', { as });
+          const { row, changes } = await settle(b, c);
+          const [won, lost] = age === 'older' ? ['65', '60'] : ['60', '65'];
+          expect(['1', '2', '3'].map((k) => row.sets[k]?.l)).toEqual([won, '62', '67']);
+          expect(lostOf(changes)).toEqual([['row/1', lost, won]]);
+          // The device the backup came from finds the same change under the same id.
+          expect(await settle(a, b)).toEqual({
+            row,
+            changes,
+            ...{ rows: expect.anything() },
+            session: expect.anything(),
+          });
+        },
+      );
+    });
+
+    it('a backup with more than the device and the server have goes up, as a new record does', async () => {
+      const { a, b, row1, set, session } = await begun();
+      await set(a, '1', cell('60', '10'));
+      const backup = await createBackup(a.db, 'test');
+      expect((await restoreBackup(b.db, backup)).restored).toBe(1);
+      await b.engine.sync();
+      const c = device('training-backup-e', { as });
+      await c.engine.sync();
+      expect((await c.db.trainingRows.get(row1.id))?.sets['1']?.l).toBe('60');
+      expect(await session(c)).toEqual(await session(a));
+    });
+
+    it('a change deleted on this device is not written again when its two versions meet once more', async () => {
+      const { a, b, row1, set, all } = await begun();
+      await set(a, '1', cell('60', '10'));
+      await later();
+      await set(b, '1', cell('65', '8'));
+      const own = (await b.db.trainingRows.get(row1.id))!;
+      const backup = await createBackup(a.db, 'test');
+      await restoreBackup(b.db, backup);
+      const [change] = (await all(b)).changes;
+      await deleteRecord(b.db, 'trainingChanges', change!.id);
+      await b.db.trainingRows.put(own);
+      await restoreBackup(b.db, backup);
+      expect((await all(b)).changes).toMatchObject([{ id: change!.id, deleted: true }]);
+    });
+
+    it('a server put back to a backup gets everything again, with nothing lost twice', async () => {
+      const { a, b, row1, set, settle } = await begun();
+      await set(a, '1', cell('60', '10'));
+      await later();
+      await set(b, '1', cell('65', '8'));
+      const before = await settle();
+      for (const t of ['trainingRows', 'trainingChanges'] as const)
+        await ctx.db.delete(syncTables[t]).where(sql`${syncTables[t].id} like ${`%${row1.id.slice(3)}%`}`);
+      for (const d of [a, b]) await d.db.kv.put({ key: 'sync.epoch', value: 'old' });
+      expect(await settle()).toEqual(before);
+    });
+
+    it('a plan stays one record: the later one counts as a whole', async () => {
+      const { a, b } = await begun();
+      const id = uuidv7();
+      await saveRecord(a.db, 'trainingPlans', { id, name: 'Plan', units: [], cycle: [], purgedAt: null });
+      await a.engine.sync();
+      await b.engine.sync();
+      await patchRecord(a.db, 'trainingPlans', id, { name: 'Erster' });
+      await later();
+      await patchRecord(b.db, 'trainingPlans', id, { cycle: ['rest'] });
+      for (const d of [a, b, a]) await d.engine.sync();
+      for (const d of [a, b])
+        expect(await d.db.trainingPlans.get(id)).toMatchObject({ name: 'Plan', cycle: ['rest'] });
+    });
+
+    it('any order of work, sync, broken connections and backups: the same everywhere, no value gone', async () => {
+      for (let run = 1; run <= RANDOM_RUNS; run++) {
+        let seed = run * 7919;
+        const rnd = () => (seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648) / 2_147_483_648;
+        const pick = <T>(list: readonly T[]) => list[Math.floor(rnd() * list.length)]!;
+        let broken: string | null = null;
+        const after = (path: string) => {
+          if (broken && path.startsWith(`/api/sync/${broken}`)) throw new TypeError('Failed to fetch');
+        };
+        const { a, b, row1, sessionId, row, session, setRow, setSession, settle } = await begun({ after });
+        const c = device('training-random-c', { as, after });
+        const devices = [a, b, c];
+        const entered = new Set<string>();
+        const replaced = new Set<string>();
+        /** A value the person at this device saw and wrote over. */
+        const over = (old?: SetCell) => {
+          for (const l of [old?.l, old?.open?.l]) if (l) replaced.add(l);
+        };
+        const steps: string[] = [];
+        for (let step = 0; step < 16; step++) {
+          const d = pick(devices);
+          const name = 'abc'[devices.indexOf(d)]!;
+          const what = rnd();
+          if (what < 0.35 || !(await row(d))) {
+            broken = rnd() < 0.3 ? pick(['push', 'pull']) : null;
+            steps.push(`${name} sync ${broken ?? ''}`);
+            await d.engine.sync().catch((e: unknown) => {
+              if (!broken) throw e;
+            });
+            broken = null;
+            continue;
+          }
+          const old = await row(d);
+          const sets = old.by?.sets ?? old.sets;
+          const into = (next: SessionRow['sets']) =>
+            setRow(d, old.by ? { by: { ...old.by, sets: next } } : { sets: next });
+          if (what < 0.7) {
+            const key = pick(['1', '2', '3']);
+            const load = `v${run}-${step}`;
+            const done = rnd() < 0.7;
+            steps.push(`${name} set ${key} ${load} ${done ? 'done' : 'typed'}`);
+            entered.add(load);
+            over(sets[key]);
+            await into({ ...sets, [key]: done ? cell(load, '9') : typed(load, '9') });
+          } else if (what < 0.76) {
+            steps.push(`${name} finish`);
+            const left = ['1', '2', '3'].filter((k) => !sets[k]?.done);
+            const open = (s?: SetCell) => (s ? (s.open ?? (s.auto ? null : { l: s.l, r: s.r })) : null);
+            await into({ ...sets, ...Object.fromEntries(left.map((k) => [k, out(open(sets[k]))])) });
+            await setSession(d, { state: 'done', minutes: step, logged: true });
+          } else if (what < 0.82) {
+            steps.push(`${name} clock`);
+            await setSession(d, { log: clock(100, 1000 + step) });
+          } else if (what < 0.86) {
+            steps.push(`${name} session deleted or back`);
+            await setSession(d, { deleted: !(await session(d)).deleted });
+          } else if (what < 0.9) {
+            steps.push(`${name} skipped`);
+            await setRow(d, { skipped: !old.skipped });
+          } else if (what < 0.95) {
+            steps.push(`${name} swapped`);
+            for (const s of Object.values(sets)) over(s);
+            await setRow(d, { by: old.by ? null : swap(pick(['P', 'Q'])) });
+          } else {
+            const from = pick(devices);
+            steps.push(`${name} gets backup of ${'abc'[devices.indexOf(from)]}`);
+            await restoreBackup(d.db, await createBackup(from.db, 'test'));
+          }
+        }
+        const info = `run ${run}: ${steps.join(', ')}`;
+        const end = await settle(...devices);
+        expect(end.session.id, info).toBe(sessionId);
+        expect(end.row.id, info).toBe(row1.id);
+        const kept = JSON.stringify([shownSets(end.row), end.changes]);
+        for (const load of entered) if (!replaced.has(load)) expect(kept, info).toContain(`"${load}"`);
+      }
     });
   });
 

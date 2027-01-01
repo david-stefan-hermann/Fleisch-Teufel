@@ -22,7 +22,7 @@ import {
   type TrainingChange,
   type TrainingSession,
 } from './schemas.js';
-import { nextVersion, stableStringify } from './sync.js';
+import { incomingWins, nextVersion, stableStringify } from './sync.js';
 import { madeValue, rowPlace, setLabel, shownSets } from './trainingPlan.js';
 
 /** The tables whose records carry `seen` and `marks`. */
@@ -380,3 +380,9 @@ export function mergeTraining<T extends Any>(table: MergedTable, winner: T, lose
   for (const [device, at] of Object.entries(loser.seen)) seen[device] = Math.max(seen[device] ?? 0, at);
   return { record: { ...record, updatedAt, seen: limited(seen) } as unknown as T, lost };
 }
+
+/** `mergeTraining` of the stored version and the one that arrives, in the place of `incomingWins`. */
+export const meetTraining = <T extends Any>(table: MergedTable, stored: T, incoming: T): MergedTraining<T> =>
+  incomingWins(stored, incoming)
+    ? mergeTraining(table, incoming, stored)
+    : mergeTraining(table, stored, incoming);

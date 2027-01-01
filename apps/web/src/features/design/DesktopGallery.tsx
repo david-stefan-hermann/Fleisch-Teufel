@@ -88,6 +88,7 @@ import { IconCopy, IconDiary, IconLibrary, IconSynced, IconWeight } from '@/comp
 import { MonthGrid, MonthWeekdays } from '@/components/MonthGrid';
 import { Page, Section, SectionBody } from '@/components/Page';
 import { TextField } from '@/components/Field';
+import { RowTitle } from '@/components/RowTitle';
 import { SwipeRow } from '@/components/SwipeRow';
 import { Button } from '@/components/ui/button';
 import { today } from '@/lib/day';
@@ -785,7 +786,7 @@ function TrainingSheetDemo() {
   });
   const named = (name: string, note: string) => (
     <>
-      <span className="block truncate font-medium">{name}</span>
+      <RowTitle text={name} still />
       <span className="block truncate text-xs text-muted-foreground">{note}</span>
     </>
   );

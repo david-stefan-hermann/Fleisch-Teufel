@@ -33,8 +33,14 @@ deterministic id and add it to `requiredId()` so offline devices converge.
   Never `db.<table>.put()` a synced record directly: it would never upload.
 - A weight is written only through `db/weights.ts` (`writeWeight`), never `saveRecord` or
   `patchRecord` with a new `kg`: they keep the replaced value in `history` (`docs/sync.md`, "Frühere Werte eines Gewichts").
-  Beside the look in the settings it is the one table whose losing version hands something to the winner (`absorbWeight` in `push`, `takeWeight` in the pull,
-  `importRecord`).
+  Its losing version hands something to the winner (`absorbWeight` in `push`, `takeWeight` in the pull, `importRecord`), like
+  the look in the settings and the trainings below.
+- Two versions of a training session or one of its rows are never replaced but merged (`mergeTraining`; `docs/sync.md`,
+  "Trainingsplan"), and what gives way becomes a `trainingChanges` record with `lost`. That works only because `writeRecord`
+  stamps every write of these two tables with `UserDb.device`: never `put` one of them past it, never set `seen` or `marks`
+  yourself (pass them on or give `null`). A transaction that takes in foreign records (`importRecord`, the pull) spans
+  `takenTables(db, tables)`. `undoChange` and `replaces` leave the stamps out of the comparison.
+- `kv` always holds `sync.device`; a test that wants it empty leaves that key out.
 - The look of the app (`settings.look`) is written only by `lib/lookSync.ts` through `saveLook` (`db/settings.ts`), never by
   `saveSettings`: choices are merged one by one with their time (`docs/sync.md`, "Aussehen der App"), so `push`, the pull
   (`takeSettings`) and `importRecord` hand the later ones of the losing version to the winner. `useSettings` leaves it out:

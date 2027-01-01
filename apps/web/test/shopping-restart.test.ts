@@ -100,7 +100,7 @@ describe('a change that was not finished', () => {
     await writeShoppingDraftChange(db, list, { kind: 'list', id: list, text: 'Bau', base: '' });
     expect((await readShoppingField(db, list)).change?.text).toBe('Bau');
     await leaveShoppingList(db, list);
-    expect(await db.kv.count()).toBe(0);
+    expect(await db.kv.where('key').notEqual('sync.device').count()).toBe(0);
   });
 });
 

@@ -9,6 +9,7 @@
 import Dexie, { type DBCore, type EntityTable, type PromiseExtended, type Table } from 'dexie';
 import type { LocalPhoto } from './photos';
 import type { LocalProgressMedia } from './progressMedia';
+import { shortId } from '@ft/shared';
 import type {
   AiAnalysisResult,
   AssistantOp,
@@ -317,6 +318,8 @@ export const markStoredEntries = (items: Table<StoredShoppingItem, string>): Pro
       i.gone = i.deleted ? 1 : 0;
     });
 
+const DEVICE_KEY = 'sync.device';
+
 export class UserDb extends Dexie {
   settings!: EntityTable<Settings, 'id'>;
   goals!: EntityTable<Goal, 'id'>;
@@ -359,6 +362,12 @@ export class UserDb extends Dexie {
    * conflict (ahead) nor loses every one (behind). 0 until the first server answer.
    */
   clockOffset = 0;
+
+  /**
+   * Random id of this database, the `device` of the stamps (`stampTraining`). Kept in `kv`, not in the backup. Read
+   * before the first query goes through, so no write can come without it.
+   */
+  device = shortId(8);
 
   /** Per stored version of a day's note (`noteKey`): the version its text was entered under (`noteEntered`). */
   readonly noteEntries = new Map<string, number>();
@@ -423,6 +432,8 @@ export class UserDb extends Dexie {
       trainingRows: 'id, sessionId',
       trainingChanges: 'id, sessionId',
     });
+    // Every opening, also after the browser closed the database.
+    this.on('ready', () => this.readDevice(), true);
     this.use({ stack: 'dbcore', name: 'markEntries', create: markEntries });
     // Nobody sees the mark: a record goes to the server and into a backup as it came.
     this.shoppingItems.hook('reading', (item: StoredShoppingItem | undefined) => {
@@ -438,6 +449,20 @@ export class UserDb extends Dexie {
       const entered = 'note' in changed || again ? updatedAt : noteEntered(this, before);
       this.noteEntries.set(noteKey({ id: before.id, updatedAt }), entered);
     });
+  }
+
+  /** Two tabs at once: the one that comes second takes the id of the first. */
+  private async readDevice(): Promise<void> {
+    const stored = async () => (await this.kv.get(DEVICE_KEY))?.value as string | undefined;
+    try {
+      const known = await stored();
+      if (known) this.device = known;
+      else await this.kv.add({ key: DEVICE_KEY, value: this.device });
+    } catch {
+      // Another tab was faster. Or the storage refuses: then the id lasts until the next start, which costs
+      // nothing but an entry in `seen`, and is no reason to keep the whole app from opening.
+      this.device = (await stored().catch(() => undefined)) ?? this.device;
+    }
   }
 
   syncTable(name: SyncTable): Table<AnySyncRecord, string> {

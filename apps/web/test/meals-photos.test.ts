@@ -227,7 +227,7 @@ describe('saved meal editing (draft until "Speichern")', () => {
     await writeMealDraft(d, draftFromMeal((await d.meals.get('m1'))!));
     await setMealDraftPhoto(d, 'm1', { bytes: new ArrayBuffer(1), type: 'image/jpeg', at: 1 });
     await clearMealDraft(d, 'm1');
-    expect(await d.kv.count()).toBe(0);
+    expect(await d.kv.where('key').notEqual('sync.device').count()).toBe(0);
   });
 });
 
