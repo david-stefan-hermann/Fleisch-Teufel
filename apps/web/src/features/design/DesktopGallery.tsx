@@ -62,6 +62,7 @@ import { DropButton } from '@/components/desktop/DropButton';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/desktop/Popover';
 import { RankBars } from '@/components/desktop/RankBars';
 import { Exercise3D } from '@/components/desktop/Exercise3D';
+import { PauseColumn, PlanBoard, PlanColumn, PlanRow } from '@/components/desktop/PlanColumn';
 import { RowBox } from '@/components/desktop/RowBox';
 import { SearchNav } from '@/components/desktop/SearchNav';
 import { SelectionMenu } from '@/components/desktop/SelectionMenu';
@@ -934,6 +935,34 @@ function TrainingSheetDemo() {
   );
 }
 
+function PlanSample() {
+  const none = () => {};
+  const menu = (name: string) => (
+    <HeadMenu
+      label={`Aktionen für ${name}`}
+      items={[{ kind: 'edit', label: 'Umbenennen', onSelect: none }]}
+    />
+  );
+  const ref = useRef<HTMLDivElement>(null);
+  return (
+    <PlanBoard ref={ref} end={null}>
+      <PlanColumn
+        unitId="sample"
+        code="A1"
+        name="Rücken"
+        onRename={none}
+        turn
+        menu={menu('A1')}
+        onContextMenu={none}
+        foot={null}
+      >
+        <PlanRow nr="1" name="Rudern" detail="2 × 8 bis 12" />
+      </PlanColumn>
+      <PauseColumn turn menu={menu('Pause')} onContextMenu={none} />
+    </PlanBoard>
+  );
+}
+
 export function DesktopGallery() {
   const end = today();
   const start = addDays(end, -41);
@@ -1330,6 +1359,9 @@ export function DesktopGallery() {
               </Block>
               <Block name="Exercise3D" use="Eine Übung als bewegte 3D-Figur">
                 <Exercise3D variant="mini" clip={null} entry={undefined} />
+              </Block>
+              <Block name="PlanBoard, PlanColumn, PauseColumn, PlanRow" use="Die Einheiten eines Plans">
+                <PlanSample />
               </Block>
               <Block name="RowBox" use="Ein Platz, der seine Höhe behält">
                 <RowBox rows={2} className="bg-muted">

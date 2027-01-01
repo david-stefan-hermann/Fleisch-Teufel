@@ -339,10 +339,18 @@ the details below stay as they were and are out of the keyboard's reach. `Movabl
 into that place (`host`), or without one into a window (`frame`), and moves the elements themselves, so nothing typed is
 lost when the window gets narrower. Used by the frame and the diary.
 
+### The units of a plan beside each other
+
+- The columns of a plan and their exercises: `PlanBoard`, `PlanColumn`, `PauseColumn`, `PlanRow`
+
+`PlanBoard` (`PlanColumn.tsx`) scrolls sideways; `end` follows the last column. A `PlanColumn` holds `PlanRow`s, a
+`PauseColumn` is a day without training. `onGrab` starts the drag (`dropLine.ts`), the ⋯ is a `HeadMenu` in `menu`,
+`field` is the `InlineName` while the name is changed.
+
 ### A search with matches for the keyboard
 
-`PickList`: the focus stays in the field, arrows go through the matches. Only for "Suchen oder springen"; a filter over
-a list is `SearchField`.
+`PickList`: the focus stays in the field, arrows go through the matches. For "Suchen oder springen" and for searching
+an exercise (`initial` marks the present choice, `onActive` feeds a preview); a filter over a list is `SearchField`.
 
 ### Keys
 

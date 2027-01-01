@@ -16,6 +16,7 @@ import { today as appToday } from '@/lib/day';
 import { notifyChanged } from '@/lib/notifyChanged';
 import { ClockBar } from './ClockBar';
 import { NEW_PLAN, PlanMenu } from './PlanMenu';
+import { PlanContext } from './planContext';
 import { PlanView } from './PlanView';
 import { SheetTable } from './SheetTable';
 import { buildSteps, shownTab } from './sheetModel';
@@ -128,18 +129,21 @@ function PlanShown(props: {
         ) : undefined
       }
     >
-      {view === 'plan' && <PlanView plan={plan} />}
+      {/* A plan without units has only its view "Plan" to show. */}
+      {(view === 'plan' || !plan.units.length) && <PlanView key={plan.id} plan={plan} />}
       {/* Full of ticks down to its end: the assistant puts itself aside, as on the shopping list. */}
       {training && (
         <div data-ai-avoid="">
-          <SheetTable
-            key={`${plan.id}:${unit.id}`}
-            plan={plan}
-            unit={unit}
-            sessions={sessions}
-            today={today}
-            inTurn={inTurn}
-          />
+          <PlanContext.Provider value={{ plan, past: sessions.past }}>
+            <SheetTable
+              key={`${plan.id}:${unit.id}`}
+              plan={plan}
+              unit={unit}
+              sessions={sessions}
+              today={today}
+              inTurn={inTurn}
+            />
+          </PlanContext.Provider>
         </div>
       )}
     </DesktopPage>

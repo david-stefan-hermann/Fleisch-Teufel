@@ -32,6 +32,30 @@ export const matches = (words: string, query: string) =>
     .split(/\s+/)
     .every((w) => words.includes(w));
 
+/**
+ * The clip of an exercise. `stored`: what was chosen (`''`: none on purpose). Without a choice it is guessed by the
+ * name: the entry of that very name, else the shortest one that has every word of it. Null: no clip.
+ */
+export function clipFor(
+  name: string,
+  stored: string | null | undefined,
+  catalog: readonly CatalogEntry[] | null | undefined,
+): string | null {
+  if (typeof stored === 'string') return stored || null;
+  const plain = name
+    .toLowerCase()
+    .replace(/\([^)]*\)/g, ' ')
+    .replace(/[-,/]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!plain || !catalog) return null;
+  const same = catalog.find((e) => e.name.toLowerCase().replace(/-/g, ' ') === plain);
+  if (same) return same.id;
+  const length = (e: CatalogEntry) => e.name.split(/[\s-]+/).length * 100 + e.name.length;
+  const found = catalog.filter((e) => matches(e.words, plain)).sort((a, b) => length(a) - length(b));
+  return found[0]?.id ?? null;
+}
+
 let request: Promise<CatalogEntry[] | null> | undefined;
 
 /** `null`: not available (offline, no files on the server). A failure is not kept: the next call asks again. */

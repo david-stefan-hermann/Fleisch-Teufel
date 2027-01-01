@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { canShow, loadCatalog, matches, resetCatalog, searchWords } from '@/lib/exerciseCatalog';
+import { canShow, clipFor, loadCatalog, matches, resetCatalog, searchWords } from '@/lib/exerciseCatalog';
 import { germanWords, MISTAKES, MUSCLES } from '@/lib/exerciseWords';
 
 const entry = {
@@ -46,5 +46,30 @@ describe('exercise catalog', () => {
     expect(MISTAKES.get('Arms stop short')).toBe('Arme bleiben zu früh stehen');
     expect(germanWords('Barbell Squat')).not.toBe('');
     expect(searchWords('Barbell Squat', ['Quads'])).toContain('quadrizeps');
+  });
+});
+
+describe('the clip of an exercise', () => {
+  const of = (id: string, name: string) => ({
+    ...{ id, name, muscles: [], mistakes: [] },
+    words: searchWords(name),
+  });
+  const catalog = [
+    of('dumbbell-incline-bench-press', 'Dumbbell Incline Bench Press'),
+    of('dumbbell-bench-press', 'Dumbbell Bench Press'),
+    of('barbell-row', 'Barbell Row'),
+  ];
+
+  it('is the chosen one, and none where none was chosen on purpose', () => {
+    expect(clipFor('Rudern', 'barbell-row', catalog)).toBe('barbell-row');
+    expect(clipFor('Barbell Row', '', catalog)).toBeNull();
+  });
+
+  it('is guessed by the name: the collection name, or German words, the shortest match first', () => {
+    expect(clipFor('barbell row', null, catalog)).toBe('barbell-row');
+    expect(clipFor('Kurzhantel-Bankdrücken', null, catalog)).toBe('dumbbell-bench-press');
+    expect(clipFor('Langhantel-Rudern (schwer)', null, catalog)).toBe('barbell-row');
+    expect(clipFor('Purzelbaum', null, catalog)).toBeNull();
+    expect(clipFor('Rudern', null, null)).toBeNull();
   });
 });

@@ -18,8 +18,12 @@ import {
   finishClock,
   freeSessionId,
   madeValue,
+  isTextLoad,
   MAX_CYCLE,
+  MAX_PLAN_EXERCISES,
+  MAX_PLAN_UNITS,
   MAX_SETS,
+  MAX_WARMUP_SETS,
   placeBefore,
   reopenClock,
   reopenSession as reopened,
@@ -906,6 +910,85 @@ const takeOut = <T extends { id: string }>(list: T[], id: string): T | undefined
   const i = list.findIndex((x) => x.id === id);
   return i < 0 ? undefined : list.splice(i, 1)[0];
 };
+
+export interface RemovedUnit {
+  unitId: string;
+  /** "A1 Rücken", as the last finished session of it says. */
+  name: string;
+  lastDate: ISODate;
+}
+
+/** The finished sessions of the units the plan does not have any more, by unit, the oldest first. */
+async function orphaned(db: UserDb, plan: TrainingPlan) {
+  const units = new Map<string, Awaited<ReturnType<typeof readPast>>>();
+  for (const past of await readPast(db, plan.id)) {
+    const id = past.session.unitId;
+    if (!plan.units.some((u) => u.id === id)) units.set(id, [...(units.get(id) ?? []), past]);
+  }
+  return units;
+}
+
+/** Units taken out of a plan whose finished sessions still live, the last trained first. */
+export async function removedUnits(db: UserDb, planId: string): Promise<RemovedUnit[]> {
+  const plan = live(await db.trainingPlans.get(planId));
+  if (!plan) return [];
+  return [...(await orphaned(db, plan))]
+    .map(([unitId, sessions]) => {
+      const last = sessions.at(-1)!.session;
+      return { unitId, name: last.unitName || 'Einheit', lastDate: last.date };
+    })
+    .sort((a, b) => b.lastDate.localeCompare(a.lastDate));
+}
+
+const workingSets = (row: SessionRow) => Object.keys(row.sets).filter((k) => !k.startsWith('W')).length;
+
+/** An exercise as the row of its last session knows it. */
+function exerciseOf(row: SessionRow): PlanExercise {
+  const cells = Object.values(row.sets);
+  const loads = cells.map((c) => c.l ?? '').filter((l) => l && l !== 'x');
+  const clamp = (n: number, low: number, high: number) => Math.min(high, Math.max(low, n));
+  return {
+    id: row.exerciseId,
+    name: row.name,
+    warmup: clamp(Object.keys(row.sets).length - workingSets(row), 0, MAX_WARMUP_SETS),
+    sets: clamp(workingSets(row) || 2, 1, MAX_SETS),
+    ...(row.target ?? { from: 8, to: 12, seconds: false }),
+    perSide: false,
+    load: loads.length
+      ? loads.every(isTextLoad)
+        ? 'band'
+        : 'kg'
+      : cells.some((c) => c.r && c.r !== 'x')
+        ? 'body'
+        : 'kg',
+    superset: false,
+    alt: null,
+    note: '',
+    clip: null,
+  };
+}
+
+/**
+ * Puts a removed unit back under its id, so that its sessions are its own again. Its exercises are those of its last
+ * finished session, as far as the rows know them; one that lives on in another unit stays there.
+ */
+export async function restoreUnit(db: UserDb, planId: string, unitId: string): Promise<Change> {
+  const plan = live(await db.trainingPlans.get(planId));
+  const sessions = plan && (await orphaned(db, plan)).get(unitId);
+  const last = sessions?.at(-1);
+  if (!plan || !last || plan.units.length >= MAX_PLAN_UNITS) return [];
+  const [code = '', ...rest] = (last.session.unitName || 'Einheit').split(' ');
+  const taken = new Set(plan.units.flatMap((u) => u.exercises.map((e) => e.id)));
+  const rows: SessionRow[] = last.rows;
+  const exercises = rows
+    .filter((r) => !r.extra && !taken.has(r.exerciseId))
+    .slice(0, MAX_PLAN_EXERCISES)
+    .map(exerciseOf);
+  return editPlan(db, planId, (p) => {
+    p.units.push({ id: unitId, code: code.slice(0, 12), name: rest.join(' ').slice(0, 60), exercises });
+    if (p.cycle.length < MAX_CYCLE) p.cycle.push(unitId);
+  });
+}
 
 /** A new unit at the end, also of the order. */
 export async function addUnit(
