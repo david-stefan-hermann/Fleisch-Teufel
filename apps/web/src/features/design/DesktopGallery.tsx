@@ -60,6 +60,7 @@ import {
 } from '@/components/desktop/PickTable';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/desktop/Popover';
 import { RankBars } from '@/components/desktop/RankBars';
+import { Exercise3D } from '@/components/desktop/Exercise3D';
 import { RowBox } from '@/components/desktop/RowBox';
 import { SearchNav } from '@/components/desktop/SearchNav';
 import { SelectionMenu } from '@/components/desktop/SelectionMenu';
@@ -1284,6 +1285,9 @@ export function DesktopGallery() {
                     },
                   ]}
                 />
+              </Block>
+              <Block name="Exercise3D" use="Eine Übung als bewegte 3D-Figur">
+                <Exercise3D variant="mini" clip={null} entry={undefined} />
               </Block>
               <Block name="RowBox" use="Ein Platz, der seine Höhe behält">
                 <RowBox rows={2} className="bg-muted">

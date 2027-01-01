@@ -78,6 +78,10 @@ tools/bls-import  BLS-4.0-XLSX → JSON (voll für den Server, kompakt für die 
   `packages/shared/src/goals.ts`).
 - **Zeichnungen und Muster**: Annabell Kästner, alle Rechte vorbehalten, nicht MIT, siehe
   [`apps/web/src/assets/teufel/LICENSE`](apps/web/src/assets/teufel/LICENSE).
+- **3D-Übungen**: [TalktoFit 3D Exercises](https://github.com/cihataykas/talktofit-3d-exercises) (MIT, © 2026
+  Mustafa Cihat Aykaş; Spieler unter `apps/web/src/vendor/exercise-player`) und die Geräte aus
+  [gym3d](https://github.com/devteamdrew/gym3d) (MIT, © 2026 devteamdrew). Die rund 216 MB Daten liegen als eigene
+  Schicht im Docker-Image (mit beiden Lizenztexten), nicht im Repository.
 - **Schrift** Inter (SIL Open Font License 1.1). **Code**: [MIT](LICENSE).
 
 ## Entwicklung

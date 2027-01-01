@@ -120,3 +120,8 @@ What the app does about it:
 
 A computer has a frame of its own around the signed-in pages; banners stay, the sync cloud is a line in the
 navigation, toasts stand over the page beside the navigation ([`desktop.md`](desktop.md)).
+
+## Not precached
+
+- The 3D player (`assets/exercise-player-*.js`, `globIgnores` in `vite.config.ts`, `e2e/precache-3d.spec.ts`) and the
+  3D files under `/exercise-3d/` are loaded when a 3D view opens and kept by the HTTP cache only.

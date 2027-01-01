@@ -68,6 +68,8 @@ export default defineConfig({
       injectManifest: {
         // The offline catalog by name, not every JSON (a future data file would land in the precache).
         globPatterns: ['**/*.{js,css,html,svg,png,ico,webmanifest,woff2,wasm}', 'data/bls-compact.json'],
+        // The 3D player (three.js) is for computers that open a 3D view: never on every device.
+        globIgnores: ['**/exercise-player-*'],
         // The offline BLS file (~1 MB) and the barcode wasm must be available offline.
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
       },
@@ -109,8 +111,29 @@ export default defineConfig({
     port: 5173,
     // Dev proxy host for iPhone tests (Nginx Proxy Manager → 10.69.69.230:25591).
     allowedHosts: ['.avernus.cloud', 'truenas.local', 'localhost'],
-    proxy: { '/api': 'http://127.0.0.1:3000', '/health': 'http://127.0.0.1:3000' },
+    proxy: {
+      '/api': 'http://127.0.0.1:3000',
+      '/health': 'http://127.0.0.1:3000',
+      '/exercise-3d': 'http://127.0.0.1:3000',
+    },
   },
-  preview: { host: '0.0.0.0', port: 4173, proxy: { '/api': 'http://127.0.0.1:3000' } },
-  build: { target: 'es2022', sourcemap: true, chunkSizeWarningLimit: 900 },
+  preview: {
+    host: '0.0.0.0',
+    port: 4173,
+    proxy: { '/api': 'http://127.0.0.1:3000', '/exercise-3d': 'http://127.0.0.1:3000' },
+  },
+  build: {
+    target: 'es2022',
+    sourcemap: true,
+    chunkSizeWarningLimit: 900,
+    rollupOptions: {
+      output: {
+        // A name of its own, so the precache can leave it out.
+        chunkFileNames: (chunk) =>
+          chunk.moduleIds.some((id) => id.includes('/vendor/exercise-player/'))
+            ? 'assets/exercise-player-[hash].js'
+            : 'assets/[name]-[hash].js',
+      },
+    },
+  },
 });

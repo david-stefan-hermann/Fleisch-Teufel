@@ -1,0 +1,4 @@
+Source: github.com/cihataykas/talktofit-3d-exercises, web/src/player, commit 81c9cb3, MIT (LICENSE beside this file).
+Copied unchanged except the `@ts-nocheck` line in index.ts, paint.ts and skin.ts. The folder is outside ESLint and
+Prettier. The data files are not in this repository: they ship as their own image layer under /exercise-3d/81c9cb3/
+(.github/workflows/exercise-3d.yml).
