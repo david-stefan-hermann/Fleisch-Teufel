@@ -159,6 +159,12 @@ test('the date opens the months, a day opens in the diary, back never leads into
   await expect(dateLink(page)).toHaveText(/^Heute/);
 });
 
+/** Yesterday was within the target, today is over it: on the first of a month that day is in the month before. */
+async function expectGoodDay(page: Page) {
+  const good = (await appDay(page, -1)).slice(0, 7);
+  await expect(page.locator(`[data-month="${good}"] [data-kind=ok]`).first()).toBeAttached();
+}
+
 test('"Jahre": whole years, "Heute", a month, and the months keep their place', async ({
   page,
   browserName,
@@ -178,7 +184,7 @@ test('"Jahre": whole years, "Heute", a month, and the months keep their place', 
   await expect(page.locator('[data-month]')).toHaveCount(60);
   // Opens where the months stood, never at the top.
   await expect(page.locator('[data-month][aria-current]')).toBeInViewport({ ratio: 1 });
-  await expect(page.locator(`[data-month="${today.slice(0, 7)}"] [data-kind=ok]`).first()).toBeAttached();
+  await expectGoodDay(page);
   await page.goBack();
   await expect(page).toHaveURL(/\/calendar$/);
   await expect.poll(() => scrollY(page)).toBe(place);
@@ -296,7 +302,7 @@ test('works offline', async ({ page, context, browserName }) => {
   else await dateLink(page).tap();
   await expect(day(page, today)).toHaveAttribute('data-verdict', 'over');
   await yearLink(page).tap();
-  await expect(page.locator(`[data-month="${today.slice(0, 7)}"] [data-kind=ok]`).first()).toBeAttached();
+  await expectGoodDay(page);
   await page.goBack();
   const other = await appDay(page, -1);
   await day(page, other).scrollIntoViewIfNeeded();
