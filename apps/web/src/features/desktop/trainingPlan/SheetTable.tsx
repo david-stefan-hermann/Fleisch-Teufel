@@ -1,23 +1,33 @@
 /** The sheet of one unit: what was planned and done, today first, the earlier days beside it. */
-import { readyForMore, runTime, timerState, type PlanUnit, type TrainingPlan } from '@ft/shared';
+import {
+  readyForMore,
+  runTime,
+  setLabel,
+  timerState,
+  type PlanUnit,
+  type TrainingPlan,
+  type TrainingSession,
+} from '@ft/shared';
 import { useState, type ReactNode } from 'react';
-import { SheetGrid, type SheetBlock } from '@/components/desktop/SheetGrid';
+import { SheetGrid, SheetNote, type SheetBlock } from '@/components/desktop/SheetGrid';
 import { InlineName } from '@/components/desktop/InlineName';
 import { HeadMenu, type HeadMenuItem } from '@/components/HeadMenu';
 import { IconAdd, IconRemove, IconTrendUp } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { useDb } from '@/app/session';
 import * as tp from '@/db/trainingPlan';
-import type { PlanSessions } from '@/hooks/trainingPlan';
+import { useChangedPlaces, type PlanSessions } from '@/hooks/trainingPlan';
 import type { Change } from '@/db/dexie';
 import { fmtDayDot } from '@/lib/format';
 import { notifyChanged } from '@/lib/notifyChanged';
 import { DurationCell } from './DurationCell';
 import { ExerciseName } from './ExerciseName';
 import { ExerciseNameDialog } from './ExerciseNameDialog';
-import { pastCells } from './PastCells';
-import { PastHead } from './PastHead';
-import { buildGroups, dayNote, daysOf, type Day, type Group } from './sheetModel';
+import { pastCells, type PastWrite } from './PastCells';
+import { PastHead, PastMenu } from './PastHead';
+import { BusyDialog, LogDialog } from './PastWindows';
+import { buildGroups, dayNote, daysOf, withFormer, type Day, type Group } from './sheetModel';
+import { SwapDialog } from './SwapDialog';
 import { setName, todayCells, todayNote } from './TodayColumn';
 import { useNow } from './useNow';
 import { useSetWrites, type InTurn } from './useSetWrites';
@@ -43,9 +53,15 @@ export function SheetTable({
   const [replacing, setReplacing] = useState<Group | null>(null);
   const [adding, setAdding] = useState(false);
 
+  const [logOf, setLogOf] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [swapOf, setSwapOf] = useState<{ sessionId: string; exerciseId: string } | null>(null);
+  const changed = useChangedPlaces();
+  const code = unit.code || unit.name;
+
   const open = tp.openSessionOf(sessions.open, unit.id);
-  const groups = buildGroups({ unit, open, past: sessions.past });
   const days = daysOf(unit.id, sessions.past, sessions.open, open);
+  const { groups, former } = withFormer(buildGroups({ unit, open, past: sessions.past }), days);
   const date = open?.session.date ?? today;
   const finishedToday = !open && days.some((d) => d.session.date === today);
 
@@ -56,6 +72,36 @@ export function SheetTable({
       if (said && change.length) notifyChanged(db, what, change, { message: said });
     });
   const back = (g: Group) => write(g.name, () => tp.skipExercise(db, ref, g.exerciseId, false));
+
+  const onDay = (s: TrainingSession) => fmtDayDot(s.date);
+  const typePast: PastWrite = (g, day, exerciseId, key, typed) =>
+    write(
+      `„${g.name}“`,
+      () => tp.typeSet(db, day.session.id, exerciseId, key, typed),
+      `„${g.name}“, ${setLabel(key)} am ${onDay(day.session)} geändert`,
+    );
+  const setMinutes = (s: TrainingSession, minutes: number | null) =>
+    write('Dauer', () => tp.editMinutes(db, s.id, minutes), `Dauer am ${onDay(s)} geändert`);
+
+  /** Goes on with a finished session. An open one nobody ticked or timed gives way, another is asked about. */
+  const resume = (sessionId: string, finish = false) =>
+    void inTurn(async () => {
+      const other = tp.openSessionOf(await tp.readOpen(db, plan.id), unit.id);
+      const begun =
+        !!other &&
+        (!!other.session.log?.length ||
+          !!other.session.baseMs ||
+          other.rows.some((r) => Object.values(r.by?.sets ?? r.sets).some((c) => c.done)));
+      if (begun && !finish) return setBusy(sessionId);
+      const first = !other
+        ? []
+        : begun
+          ? await tp.finishSession(db, ref, { takeAll: false, today })
+          : await tp.deleteSession(db, other.session.id);
+      const change = [...first, ...(await tp.reopenSession(db, sessionId, { today }))];
+      const name = `„${code}“`;
+      if (change.length) notifyChanged(db, name, change, { message: `${name} läuft weiter` });
+    });
 
   const menuItems = (g: Group): HeadMenuItem[] => {
     const name = `„${g.name}“`;
@@ -129,6 +175,7 @@ export function SheetTable({
     if (g.kind === 'swap') return `statt ${g.exercise!.name}`;
     if (g.kind === 'extra') return 'nur heute';
     if (g.kind === 'orphan') return 'nicht mehr im Plan';
+    if (g.kind === 'former') return '';
     const e = g.exercise!;
     if (noting === g.id)
       return (
@@ -144,12 +191,56 @@ export function SheetTable({
     return e.note || (e.alt ? `oder ${e.alt.name}` : e.perSide ? 'je Seite' : '');
   };
 
-  const blocks: SheetBlock[] = groups.map((g, i) => {
+  /** One text over all sets of an earlier day, with what can be done with it. */
+  const pastNote = (g: Group, day: Day, note: NonNullable<ReturnType<typeof dayNote>>): ReactNode => {
+    const said = `„${g.name}“ am ${onDay(day.session)}`;
+    const id = day.session.id;
+    const by = note.text === 'ersetzt';
+    return (
+      <SheetNote
+        label={`${said}: ${note.text}`}
+        items={
+          by
+            ? [
+                {
+                  label: 'Werte ändern',
+                  onSelect: () => setSwapOf({ sessionId: id, exerciseId: g.exerciseId }),
+                },
+                {
+                  label: 'Ersatz zurücknehmen',
+                  onSelect: () =>
+                    write(
+                      said,
+                      () => tp.swapExercise(db, id, g.exerciseId, null),
+                      `Ersatz von ${said} zurückgenommen`,
+                    ),
+                },
+              ]
+            : [
+                {
+                  label: 'Weglassen zurücknehmen',
+                  onSelect: () =>
+                    write(
+                      said,
+                      () => tp.skipExercise(db, id, g.exerciseId, false),
+                      `${said} nicht mehr weggelassen`,
+                    ),
+                },
+              ]
+        }
+      >
+        <span>{note.text}</span>
+        {by && g.kind === 'planned' && <span className="text-foreground">{note.by}</span>}
+      </SheetNote>
+    );
+  };
+
+  const block = (g: Group, i: number, all: readonly Group[]): SheetBlock => {
     const e = g.exercise;
-    const above = i > 0 ? groups[i - 1]!.exercise : undefined;
+    const above = i > 0 ? all[i - 1]!.exercise : undefined;
     const joined = g.kind === 'swap' || (g.kind === 'planned' && !!above?.superset);
     const bracket = g.kind !== 'planned' ? undefined : e?.superset ? 'top' : joined ? 'bottom' : undefined;
-    const items = g.kind === 'stub' ? [] : menuItems(g);
+    const items = g.kind === 'stub' || g.kind === 'former' ? [] : menuItems(g);
     const notes = days.map((d) => [d, dayNote(g, d)] as const);
     const lines = g.lines.map((key) => ({
       id: key,
@@ -157,9 +248,15 @@ export function SheetTable({
       warm: key.startsWith('W'),
       today: todayCells(g, key, writes),
       past: Object.fromEntries(
-        days.flatMap((d, n) =>
-          dayNote(g, d) ? [] : [[d.session.id, pastCells(g, d, days.slice(n + 1), key, setName(g, key))]],
-        ),
+        days.flatMap((d, n) => {
+          if (dayNote(g, d)) return [];
+          const cells = pastCells(
+            ...[g, d, days.slice(n + 1), key, setName(g, key)],
+            changed?.get(d.session.id),
+            typePast,
+          );
+          return cells ? [[d.session.id, cells]] : [];
+        }),
       ),
     }));
     return {
@@ -168,7 +265,7 @@ export function SheetTable({
       joined,
       bracket,
       today: todayNote(g, () => back(g)),
-      past: Object.fromEntries(notes.flatMap(([d, n]) => (n ? [[d.session.id, pastNote(g, n)]] : []))),
+      past: Object.fromEntries(notes.flatMap(([d, n]) => (n ? [[d.session.id, pastNote(g, d, n)]] : []))),
       onContextMenu: items.length ? () => setMenu(g.id) : undefined,
       lead: [
         <span key="nr" className="tabular leading-5">
@@ -205,7 +302,12 @@ export function SheetTable({
       ],
       lines,
     };
-  });
+  };
+
+  const dayOf = (id: string | null) => days.find((d) => d.session.id === id);
+  const logged = dayOf(logOf);
+  const swapped = swapOf && dayOf(swapOf.sessionId);
+  const swapRow = swapped?.rows.find((r) => r.exerciseId === swapOf!.exerciseId);
 
   return (
     <>
@@ -224,12 +326,48 @@ export function SheetTable({
           foot: <TodayMinutes open={open} />,
         }}
         units={['kg', 'Wdh.']}
-        days={days.map((d) => ({
-          id: d.session.id,
-          head: <PastHead session={d.session} />,
-          foot: <DurationCell session={d.session} />,
-        }))}
-        blocks={blocks}
+        days={days.map((d) => {
+          const s = d.session;
+          const first = changed?.get(s.id);
+          const key = `day:${s.id}`;
+          return {
+            id: s.id,
+            head: (
+              <PastHead
+                session={s}
+                marked={days.map((x) => x.session.date)}
+                first={first?.get('date')}
+                today={today}
+                onDate={(date) =>
+                  write('Datum', () => tp.editDate(db, s.id, date), `Datum ${onDay(s)} geändert`)
+                }
+              />
+            ),
+            menu: (
+              <PastMenu
+                session={s}
+                open={menu === key}
+                onOpenChange={(on) => setMenu(on ? key : null)}
+                onLog={() => setLogOf(s.id)}
+                onResume={() => resume(s.id)}
+                onDelete={() =>
+                  write('Termin', () => tp.deleteSession(db, s.id), `Training vom ${onDay(s)} gelöscht`)
+                }
+              />
+            ),
+            foot: (
+              <DurationCell
+                session={s}
+                first={first?.get('time')}
+                onMinutes={(m) => setMinutes(s, m)}
+                onLog={() => setLogOf(s.id)}
+              />
+            ),
+            onContextMenu: () => setMenu(key),
+          };
+        })}
+        blocks={groups.map(block)}
+        fold={{ title: 'Frühere Übungen', blocks: former.map(block) }}
         foot="Dauer"
         resetKey={`${plan.id}:${unit.id}`}
         add={
@@ -266,6 +404,37 @@ export function SheetTable({
           }}
         />
       )}
+      {logged && (
+        <LogDialog
+          code={code}
+          session={logged.session}
+          rows={[...logged.rows]}
+          first={changed?.get(logged.session.id)?.get('time')}
+          onMinutes={(m) => setMinutes(logged.session, m)}
+          onChange={async (edit, said) =>
+            !!(await inTurn(async () => {
+              const change = await tp.editLog(db, logged.session.id, edit);
+              if (change.length) notifyChanged(db, 'Verlauf', change, { message: said });
+              return change.length > 0;
+            }))
+          }
+          onClose={() => setLogOf(null)}
+        />
+      )}
+      {busy && <BusyDialog code={code} onFinish={() => resume(busy, true)} onClose={() => setBusy(null)} />}
+      {swapOf && swapRow?.by && (
+        <SwapDialog
+          row={swapRow}
+          onType={(key, typed) =>
+            write(
+              `„${swapRow.by!.name}“`,
+              () => tp.typeSet(db, swapOf.sessionId, swapOf.exerciseId, key, typed),
+              `„${swapRow.by!.name}“, ${setLabel(key)} am ${onDay(swapped!.session)} geändert`,
+            )
+          }
+          onClose={() => setSwapOf(null)}
+        />
+      )}
       {adding && (
         <ExerciseNameDialog
           title="Übung nur heute"
@@ -282,16 +451,6 @@ export function SheetTable({
         />
       )}
     </>
-  );
-}
-
-function pastNote(g: Group, note: NonNullable<ReturnType<typeof dayNote>>): ReactNode {
-  if (note.text === 'weggelassen') return 'weggelassen';
-  return (
-    <span className="grid">
-      <span>ersetzt</span>
-      {g.kind === 'planned' && <span className="text-foreground">{note.by}</span>}
-    </span>
   );
 }
 

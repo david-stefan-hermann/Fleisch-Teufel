@@ -173,7 +173,9 @@ describe('the other hooks', () => {
     const { result } = renderHook(() => ({ places: useChangedPlaces(), trash: useTrashedTraining() }));
     const last = id(addDays(TODAY, -1));
     await act(async () => void (await typeSet(db, last, ex[0]!, '1', { l: '50' })));
-    await waitFor(() => expect(result.current.places?.get(last)).toEqual(new Set([`row:${ex[0]}/1`])));
+    await waitFor(() =>
+      expect([...(result.current.places?.get(last)?.keys() ?? [])]).toEqual([`row:${ex[0]}/1`]),
+    );
     await waitFor(() => expect(result.current.trash?.map((i) => i.kind)).toEqual(['change']));
   });
 });

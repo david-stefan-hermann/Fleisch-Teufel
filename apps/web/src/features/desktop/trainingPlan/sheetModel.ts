@@ -4,6 +4,7 @@ import {
   exerciseNumbers,
   lastValues,
   nextUnit,
+  rowIn,
   setKeysOf,
   shownSets,
   valuesIn,
@@ -26,8 +27,11 @@ export interface Day {
 }
 
 export interface Group {
-  /** `stub`: the exercise something else is done instead of; `orphan`: entered, but no longer in the unit. */
-  kind: 'planned' | 'stub' | 'swap' | 'extra' | 'orphan';
+  /**
+   * `stub`: the exercise something else is done instead of; `orphan`: entered, but no longer in the unit; `former`:
+   * only in earlier days (`withFormer`).
+   */
+  kind: 'planned' | 'stub' | 'swap' | 'extra' | 'orphan' | 'former';
   id: string;
   exerciseId: string;
   name: string;
@@ -42,6 +46,8 @@ export interface Group {
   skipped: boolean;
   /** What is suggested per set. */
   fill: Record<string, SetValue>;
+  /** `former`: its row by session. */
+  rowOf?: ReadonlyMap<string, SessionRow>;
 }
 
 export const targetText = (e: { from: number; to: number; seconds: boolean }): string =>
@@ -190,12 +196,79 @@ export function daysOf(
     .sort((a, b) => (a.session.date < b.session.date ? 1 : a.session.date > b.session.date ? -1 : 0));
 }
 
+const ownId = (g: Group) => (g.kind === 'swap' || g.kind === 'extra' ? null : g.exerciseId);
+
 /** The sets a group had on a day, those done. Null: it was not done there. */
 export const dayValues = (g: Group, day: Day): Record<string, SetValue> | null =>
-  valuesIn(day.rows, { id: g.kind === 'swap' || g.kind === 'extra' ? null : g.exerciseId, name: g.name });
+  valuesIn(day.rows, { id: ownId(g), name: g.name });
+
+/**
+ * The row of a day a cell of the group writes into; undefined: none. The exercise of another name or of one day only has
+ * no place in a day without it.
+ */
+export const dayRow = (g: Group, day: Day): SessionRow | undefined =>
+  g.rowOf
+    ? g.rowOf.get(day.session.id)
+    : (rowIn(day.rows, { id: ownId(g), name: g.name }) ??
+      (ownId(g) ? day.rows.find((r) => r.exerciseId === g.exerciseId) : undefined));
+
+const entered = (c: SetCell) => [c.l, c.r].some((v) => !!v && v !== 'x');
+const enteredSets = (row: SessionRow) =>
+  Object.entries(shownSets(row).sets)
+    .filter(([, c]) => entered(c))
+    .map(([k]) => k);
+const plain = (name: string) => name.trim().toLowerCase();
+
+/**
+ * Nothing that was entered on an earlier day is out of reach: the groups of the sheet get the lines those days have
+ * beyond them (a warm-up set the plan no longer has), and the rows no group shows are gathered by name as `former`.
+ */
+export function withFormer(
+  groups: readonly Group[],
+  days: readonly Day[],
+): { groups: Group[]; former: Group[] } {
+  const lines = groups.map((g) => new Set(g.lines));
+  const former: { name: string; rowOf: Map<string, SessionRow> }[] = [];
+  for (const day of days) {
+    const shown = new Set<SessionRow>();
+    groups.forEach((g, i) => {
+      const note = dayNote(g, day);
+      // One text over the sets shows only the row of the exercise itself.
+      const row = note ? day.rows.find((r) => r.exerciseId === g.exerciseId) : dayRow(g, day);
+      if (!row) return;
+      shown.add(row);
+      if (g.kind !== 'stub' && !note) for (const k of enteredSets(row)) lines[i]!.add(k);
+    });
+    for (const row of day.rows) {
+      if (shown.has(row) || !enteredSets(row).length) continue;
+      const name = shownSets(row).name;
+      let of = former.find((f) => plain(f.name) === plain(name) && !f.rowOf.has(day.session.id));
+      if (!of) former.push((of = { name, rowOf: new Map() }));
+      of.rowOf.set(day.session.id, row);
+    }
+  }
+  return {
+    groups: groups.map((g, i) => ({ ...g, lines: [...lines[i]!].sort(order) })),
+    former: former.map(({ name, rowOf }, i) => {
+      const rows = [...rowOf.values()];
+      const target = rows[0]!.target;
+      return {
+        ...{ kind: 'former' as const, id: `former:${i}:${name}`, exerciseId: '', name, nr: '' },
+        ...{ target: target ? targetText(target) : '', keys: [], skipped: false, fill: {}, rowOf },
+        lines: [...new Set(rows.flatMap(enteredSets))].sort(order),
+      };
+    }),
+  };
+}
 
 /** What stands in a cell of a day: a set that was done, or the `x` of one that was not. */
 export function dayCell(g: Group, day: Day, key: string): SetValue | undefined {
+  // Of a former exercise everything entered shows, ticked or not.
+  if (g.rowOf) {
+    const row = dayRow(g, day);
+    const cell = row && shownSets(row).sets[key];
+    return cell && (cell.l || cell.r) ? { l: cell.l ?? '', r: cell.r ?? '' } : undefined;
+  }
   const value = dayValues(g, day)?.[key];
   if (value) return value;
   const row = day.rows.find((r) => r.exerciseId === g.exerciseId && !r.by);

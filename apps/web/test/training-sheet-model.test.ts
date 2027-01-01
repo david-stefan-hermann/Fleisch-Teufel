@@ -5,10 +5,12 @@ import {
   buildGroups,
   buildSteps,
   dayCell,
+  dayRow,
   daysOf,
   shownTab,
   targetText,
   todayValue,
+  withFormer,
 } from '@/features/desktop/trainingPlan/sheetModel';
 
 const ex = (id: string, name: string, over: Partial<PlanExercise> = {}): PlanExercise => ({
@@ -176,5 +178,44 @@ describe('the order of the units', () => {
     expect(shownTab(plan, 'b', '2026-12-15:a', '2026-12-15')?.id).toBe('a');
     expect(shownTab(plan, 'b', '2026-12-14:a', '2026-12-15')?.id).toBe('b');
     expect(shownTab(plan, null, '', '2026-12-15')?.id).toBe('a');
+  });
+});
+
+describe('withFormer', () => {
+  const unit = plan.units[1]!;
+  const done = (id: string, date: string, rows: SessionRow[]) => ({ session: session(id, 'b', date), rows });
+  const days = [
+    done('s2', '2026-12-28', [
+      row('s2', 'e3', 'Kniebeuge', { '1': cell('60', '8', true), '3': cell('60', '6', true) }),
+      row('s2', 'gone', 'Beinpresse', { '1': cell('90', '10', true) }),
+      row('s2', 'extra', 'Sprünge', { '1': cell('', '5', true) }, { extra: true }),
+      row('s2', 'empty', 'Nie gemacht', { '1': cell('x', 'x') }),
+    ]),
+    done('s1', '2026-12-20', [
+      row('s1', 'e3', 'Kniebeuge', { W2: cell('30', '5', true), '1': cell('55', '8', true) }),
+      row('s1', 'gone', 'Beinpresse', { W1: cell('40', '10', true), '1': cell('85', '10') }),
+    ]),
+  ];
+  const result = () => withFormer(buildGroups({ unit, open: undefined, past: days }), days);
+
+  it('gathers what no exercise of the sheet shows, by name, and leaves out what holds nothing', () => {
+    const { former } = result();
+    expect(former.map((g) => [g.kind, g.name, g.lines, g.keys])).toEqual([
+      ['former', 'Beinpresse', ['W1', '1'], []],
+      ['former', 'Sprünge', ['1'], []],
+    ]);
+    // Also what was typed and not ticked.
+    expect(dayCell(former[0]!, days[1]!, '1')).toEqual({ l: '85', r: '10' });
+    expect(dayRow(former[0]!, days[0]!)?.exerciseId).toBe('gone');
+    expect(dayRow(former[1]!, days[1]!)).toBeUndefined();
+  });
+
+  it('gives an exercise the lines earlier days have beyond it, warm-up sets too', () => {
+    expect(result().groups[0]!.lines).toEqual(['W1', 'W2', '1', '2', '3']);
+  });
+
+  it('shows an exercise that is back under its name in its own block', () => {
+    const back = [done('s0', '2026-12-10', [row('s0', 'old', 'kniebeuge', { '1': cell('50', '8', true) })])];
+    expect(withFormer(buildGroups({ unit, open: undefined, past: back }), back).former).toEqual([]);
   });
 });

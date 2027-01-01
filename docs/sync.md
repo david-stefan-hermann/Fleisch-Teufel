@@ -327,6 +327,10 @@ Die Regeln:
 5. Ein beendeter Termin bleibt beendet, wenn das andere Gerät davon nichts wusste und nur die Uhr bedient hat. Dessen Verlauf liegt als
    Änderung (`kind: 'time'`) bereit. Ein gelöschter Termin bleibt gelöscht; was anderswo darin geändert wurde, kommt beim
    Wiederherstellen mit.
+6. Ein Tagebucheintrag `te:…` steht nur für einen beendeten Termin. Führt ein Gerät den Termin weiter, während ein anderes offline Dauer
+   oder Datum ändert (und damit den Eintrag neu schreibt), setzt der Server am Ende des Push den Grabstein auf den Eintrag
+   (`updatedAt` + 1), sobald ein Termin dieses Push offen oder gelöscht ist. Nur Termine lösen das aus: Die Einträge eines beendeten
+   Termins können in einem Paket davor ankommen. Die Dauer selbst liegt als Änderung bereit.
 
 Das Ergebnis hängt nicht davon ab, wer zuerst ankommt und wer zusammenführt: Es ist überall derselbe Datensatz mit einer Version, die
 1 ms neuer ist als beide, und die Änderungen haben dieselben Kennungen. Ihr `updatedAt` ist der Zeitpunkt der unterlegenen Eingabe;

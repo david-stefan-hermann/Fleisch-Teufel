@@ -3,7 +3,7 @@ import { cleanLoad, cleanReps, compareSets, tickCell } from '@ft/shared';
 import type { ReactNode } from 'react';
 import { SheetCell, SheetTick } from '@/components/desktop/SheetGrid';
 import { TextLink } from '@/components/tappable';
-import { loadText } from './loads';
+import { BANDS, loadText } from './loads';
 import { todayValue, type Group } from './sheetModel';
 import type { SetWrites } from './useSetWrites';
 
@@ -29,7 +29,7 @@ export function todayCells(
       value={v.l}
       clean={(t) => cleanLoad(t)}
       format={loadText}
-      bands={g.exercise?.load === 'band' ? ['noir', 'lila'] : undefined}
+      bands={g.exercise?.load === 'band' ? BANDS : undefined}
       pale={v.lPale}
       done={v.done}
       onCommit={(l) => writes.type(g, key, { l })}

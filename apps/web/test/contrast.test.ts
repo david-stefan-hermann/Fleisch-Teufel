@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { BANDS } from '../src/features/desktop/trainingPlan/loads';
 
 /**
  * Contrast of the colour tokens (design system E36), computed from `src/index.css` itself: every pair
@@ -288,4 +289,35 @@ describe('the forecast colour says nothing about a target', () => {
         ).filter(([, d]) => d < (vision === 'full' ? 15 : 8));
         expect(near).toEqual([]);
       });
+});
+
+/** The dot of a rubber band (`BandDot`): its colour says nothing on its own, its ring stands against every ground. */
+describe('band dots', () => {
+  const desktop = readFileSync(join(__dirname, '../src/desktop.css'), 'utf8');
+  const grid = readFileSync(join(__dirname, '../src/components/desktop/SheetGrid.tsx'), 'utf8');
+
+  it('have a colour for every name that completes', () => {
+    for (const name of BANDS) expect(desktop).toContain(`[data-band='${name}']`);
+    for (const name of [
+      'rot',
+      'blau',
+      'grün',
+      'gelb',
+      'orange',
+      'schwarz',
+      'weiß',
+      'grau',
+      'lila',
+      'violett',
+    ])
+      expect(BANDS).toContain(name);
+    for (const name of ['rosa', 'braun', 'noir']) expect(BANDS).toContain(name);
+  });
+
+  it.each(Object.entries(THEMES))('%s: the ring stands 3:1 against card and hovered cell', (_, theme) => {
+    // The ring is this token at full strength: black on dark and white or yellow on light would vanish without it.
+    expect(grid).toContain("rounded-full ring-1 ring-muted-foreground'");
+    for (const ground of ['card', 'muted'])
+      expect(ratio(token('muted-foreground', theme), token(ground, theme))).toBeGreaterThanOrEqual(3);
+  });
 });

@@ -1,5 +1,11 @@
 /** The training plans for pages (`db/trainingPlan.ts`). Undefined while it is read. */
-import { timerState, type PastSession, type SessionRow, type TrainingPlan } from '@ft/shared';
+import {
+  timerState,
+  type PastSession,
+  type SessionRow,
+  type TrainingChange,
+  type TrainingPlan,
+} from '@ft/shared';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'react';
 import { useDb } from '@/app/session';
@@ -76,13 +82,22 @@ export function useRunningSession(): OpenSession | null | undefined {
   );
 }
 
-/** The places that were changed by hand since their session was finished, by session (`rowPlace`, `date`, `time`). */
-export function useChangedPlaces(): ReadonlyMap<string, ReadonlySet<string>> | undefined {
+export type ChangedPlaces = ReadonlyMap<string, ReadonlyMap<string, TrainingChange>>;
+
+/**
+ * The places that were changed by hand since their session was finished, by session (`rowPlace`, `date`, `time`), each
+ * with its first change: what stood there before.
+ */
+export function useChangedPlaces(): ChangedPlaces | undefined {
   const db = useDb();
   return useLiveQuery(async () => {
-    const places = new Map<string, Set<string>>();
-    for (const c of await db.trainingChanges.filter((c) => !c.deleted && !c.lost).toArray())
-      places.set(c.sessionId, (places.get(c.sessionId) ?? new Set()).add(c.place));
+    const places = new Map<string, Map<string, TrainingChange>>();
+    const changes = await db.trainingChanges.filter((c) => !c.deleted && !c.lost).toArray();
+    for (const c of changes.sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1))) {
+      const of = places.get(c.sessionId) ?? new Map<string, TrainingChange>();
+      if (!of.has(c.place)) of.set(c.place, c);
+      places.set(c.sessionId, of);
+    }
     return places;
   }, [db]);
 }

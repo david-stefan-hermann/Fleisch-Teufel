@@ -195,3 +195,34 @@ it('a read only cell takes no typing and still counts for the width', () => {
   fireEvent.blur(field);
   expect(commit).not.toHaveBeenCalled();
 });
+
+it('keeps the blocks of the fold away until its line is tapped', () => {
+  const block = (id: string, name: string): SheetBlock => ({
+    id,
+    name,
+    lead: ['', name, ''],
+    lines: [{ id: '1', mark: 1 }],
+  });
+  render(
+    <SheetGrid
+      label="Testblatt"
+      lead={[
+        { title: 'Nr.', width: 40 },
+        { title: 'Übung', width: 200 },
+        { title: 'Ziel', width: 80 },
+        { title: 'Satz', width: 40 },
+      ]}
+      today={{ head: 'Heute' }}
+      days={[]}
+      units={['kg', 'Wdh.']}
+      blocks={[block('a', 'Rudern')]}
+      fold={{ title: 'Frühere Übungen', blocks: [block('b', 'Beinpresse'), block('c', 'Dips')] }}
+    />,
+  );
+  const line = screen.getByRole('button', { name: /Frühere Übungen\s*2/ });
+  expect(line.getAttribute('aria-expanded')).toBe('false');
+  expect(screen.queryByText('Beinpresse')).toBeNull();
+  fireEvent.click(line);
+  expect(screen.getByText('Beinpresse')).toBeTruthy();
+  expect(screen.getByText('Dips')).toBeTruthy();
+});

@@ -2865,6 +2865,36 @@ describe('device ↔ server sync', () => {
       expect((await t.entries(t.b)).map((e) => e.minutes)).toEqual([50]);
     });
 
+    // A diary entry stands for a finished session only, whoever writes last and whoever syncs first.
+    it.each([
+      ['a', 'b'],
+      ['b', 'a'],
+    ] as const)('goes on on a, duration changed offline on b later (%s first)', async (first, second) => {
+      const t = await planned();
+      await tp.tapClock(t.a.db, t.ref, T0);
+      await t.tick(t.a, 0, '1', '60');
+      await t.finish(t.a, 50);
+      await t.settle();
+      await tp.reopenSession(t.a.db, t.sessionId, { today: TODAY, at: T0 + 60 * MINUTE });
+      await later();
+      await tp.editMinutes(t.b.db, t.sessionId, 45);
+      const devices = { a: t.a, b: t.b };
+      await devices[first].engine.sync();
+      await devices[second].engine.sync();
+      await t.settle();
+      for (const d of [t.a, t.b]) {
+        expect((await d.db.trainingSessions.get(t.sessionId))!.state).toBe('open');
+        expect(await t.entries(d)).toEqual([]);
+        const rows = await d.db.trainingRows.where('sessionId').equals(t.sessionId).toArray();
+        expect(rows.map((r) => r.sets['1']?.l)).toContain('60');
+      }
+      // The duration of b is not gone: it can be had back from the trash.
+      const kept = (await tp.trashedTraining(t.a.db)).flatMap((i) =>
+        i.kind === 'change' && i.change.kind === 'time' ? [i.change] : [],
+      );
+      expect(kept.map((c) => (c.before as { minutes: number }).minutes)).toContain(45);
+    });
+
     it('deleted on one, changed on the other: stays deleted, and comes back with what was changed', async () => {
       const t = await planned();
       await tp.tapClock(t.a.db, t.ref, T0);

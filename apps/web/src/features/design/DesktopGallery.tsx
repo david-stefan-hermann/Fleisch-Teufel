@@ -67,7 +67,15 @@ import { SearchNav } from '@/components/desktop/SearchNav';
 import { SelectionMenu } from '@/components/desktop/SelectionMenu';
 import { SideNav, SideNavGroup, SideNavItem, SideNavStatus } from '@/components/desktop/SideNav';
 import { Sparkline } from '@/components/desktop/Sparkline';
-import { BandDot, SheetCell, SheetDate, SheetGrid, SheetTick } from '@/components/desktop/SheetGrid';
+import {
+  BandDot,
+  SheetCell,
+  SheetDate,
+  SheetGrid,
+  SheetNote,
+  SheetTick,
+  SheetValues,
+} from '@/components/desktop/SheetGrid';
 import { StepTabs } from '@/components/desktop/StepTabs';
 import { HeadMenu } from '@/components/HeadMenu';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -809,7 +817,7 @@ function TrainingSheetDemo() {
         />
       </Block>
       <Block
-        name="SheetGrid, SheetCell, SheetTick, SheetDate, BandDot"
+        name="SheetGrid, SheetCell, SheetTick, SheetDate, SheetNote, SheetValues, BandDot"
         use="Das Blatt: fest bis heute, früher rollt"
       >
         <SheetGrid
@@ -826,7 +834,7 @@ function TrainingSheetDemo() {
           units={['kg', 'Wdh.']}
           days={dates.map((d) => ({
             id: d,
-            head: <SheetDate>{d}</SheetDate>,
+            head: <SheetDate was={d === dates[1] ? '27.02.' : undefined}>{d}</SheetDate>,
             menu: (
               <HeadMenu
                 label={`Aktionen für ${d}`}
@@ -839,6 +847,17 @@ function TrainingSheetDemo() {
             foot: '45 min',
           }))}
           foot="Dauer"
+          fold={{
+            title: 'Frühere Übungen',
+            blocks: [
+              {
+                id: 'f',
+                name: 'Beinpresse',
+                lead: ['', named('Beinpresse', ''), ''],
+                lines: [{ id: '1', mark: '1' }],
+              },
+            ],
+          }}
           add={
             <Button variant="ghost" size="sm">
               Übung hinzufügen
@@ -862,7 +881,13 @@ function TrainingSheetDemo() {
                 line('w3', 'W1', 'Klimmzüge', 'lila', '5', true),
                 line('t3', '1', 'Klimmzüge', 'lila', '10'),
               ],
-              past: { [dates[2]!]: 'weggelassen' },
+              past: {
+                [dates[2]!]: (
+                  <SheetNote label="Notiz zum Tag" items={[{ label: 'Zurücknehmen', onSelect: () => {} }]}>
+                    weggelassen
+                  </SheetNote>
+                ),
+              },
             },
             {
               id: 'z',
@@ -873,6 +898,18 @@ function TrainingSheetDemo() {
             },
           ]}
         />
+        <SheetValues
+          label="Werte im Fenster"
+          units={['kg', 'Wdh.']}
+          lines={[
+            {
+              id: '1',
+              mark: 'Satz 1',
+              cells: [cell('v:0', 'Fenster, Last', '40'), cell('v:1', 'Fenster, Wiederholungen', '12')],
+            },
+          ]}
+        />
+        <div className="w-40">{cell('min:0', 'Dauer in Minuten', '45', { suffix: 'min' })}</div>
         <p className="mt-2 flex items-center gap-1.5 text-sm">
           <BandDot band="noir" />
           noir

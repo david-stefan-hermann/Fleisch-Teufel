@@ -28,6 +28,7 @@ import {
   MAX_PULL_RECORDS,
   meetTraining,
   requiredId,
+  sessionEntryId,
   SYNC_SCHEMAS,
   SYNC_TABLES,
   type AnySyncRecord,
@@ -40,7 +41,7 @@ import {
   type TrainingChange,
   type WeightEntry,
 } from '@ft/shared';
-import { and, asc, eq, getTableColumns, gt, inArray, sql } from 'drizzle-orm';
+import { and, asc, eq, getTableColumns, gt, inArray, or, sql } from 'drizzle-orm';
 import type { PgTable } from 'drizzle-orm/pg-core';
 import type { Db } from '../db/client.js';
 import { appMeta, syncTables } from '../db/schema.js';
@@ -173,6 +174,7 @@ export async function push(
         .values(winners.map((w) => ({ ...w, userId, changeSeq: sql`nextval('sync_seq')` })) as any)
         .onConflictDoUpdate({ target: [t.userId, t.id], set });
     }
+    await dropEntriesOfOpenSessions(tx, userId, [...(byTable.get('trainingSessions')?.keys() ?? [])]);
     // Last, so a version of the change that came along counts. One that is there stays as it is, a deleted one too.
     // Not from the future (the clock of a device was ahead): its deletion would be older and never count.
     const changes = [...lost.values()].map((c) => ({
@@ -188,6 +190,35 @@ export async function push(
         .onConflictDoNothing();
   });
   return result;
+}
+
+/**
+ * A diary entry stands for a finished session only. One device goes on with a session (its entry goes) while another one,
+ * offline, changes its duration or day (the entry is written again, later): the session stays open or deleted, and plain
+ * last write wins would keep the entry. The tombstone is newer than it, so it reaches every device. Only sessions of this
+ * push are looked at: the entries of a finished one can arrive in a batch before it.
+ */
+async function dropEntriesOfOpenSessions(tx: Pick<Db, 'select' | 'update'>, userId: string, ids: string[]) {
+  if (ids.length === 0) return;
+  const { trainingSessions: s, exerciseEntries: e } = syncTables;
+  const gone = await tx
+    .select({ id: s.id })
+    .from(s)
+    .where(and(eq(s.userId, userId), inArray(s.id, ids), or(eq(s.state, 'open'), eq(s.deleted, true))));
+  if (gone.length === 0) return;
+  await tx
+    .update(e)
+    .set({ deleted: true, updatedAt: sql`${e.updatedAt} + 1`, changeSeq: sql`nextval('sync_seq')` })
+    .where(
+      and(
+        eq(e.userId, userId),
+        inArray(
+          e.id,
+          gone.map((g) => sessionEntryId(g.id)),
+        ),
+        eq(e.deleted, false),
+      ),
+    );
 }
 
 const EPOCH_KEY = 'sync_epoch';
