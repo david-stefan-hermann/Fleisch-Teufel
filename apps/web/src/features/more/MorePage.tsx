@@ -143,14 +143,14 @@ export function MorePage() {
             icon={IconGoal}
             teufel="pyramide-1"
             label="Ziele"
-            hint="Kalorien, Makros je Wochentag, Nährstoffe"
+            hint="Ziel, Aktivität, Kalorien, Makros, Nährstoffe"
           />
           <Row
             to="/settings/profile"
             icon={IconProfile}
             teufel="hoerner-1"
             label="Profil"
-            hint="Körperdaten, Aktivität, Zielgewicht"
+            hint="Körperdaten, Gewichtseingabe"
           />
           <Row
             to="/settings/meals"
