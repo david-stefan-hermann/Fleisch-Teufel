@@ -6,20 +6,26 @@
 import {
   absorbLook,
   absorbWeight,
+  entrySessionId,
   incomingWins,
   isMergedTable,
   meetTraining,
   nextVersion,
   requiredId,
+  sessionEntryId,
+  settleSession,
   stableStringify,
   stampTraining,
   SYNC_SCHEMAS,
   type AnySyncRecord,
+  type ExerciseEntry,
   type MergedTable,
   type SessionRow,
   type Settings,
   type SyncRecordMap,
   type SyncTable,
+  type TrainingChange,
+  type TrainingSession,
   type WeightEntry,
 } from '@ft/shared';
 import Dexie, { type Table, type Transaction } from 'dexie';
@@ -223,7 +229,7 @@ function validate(table: SyncTable, record: SyncRecordMap[SyncTable]): void {
  * Takes a record from a JSON backup as it is, with the version it had (`updatedAt` is kept), so the
  * last-write-wins rule decides against the device and later the server: a newer change or deletion
  * there always beats the backup. A weight that is replaced stays among the day's earlier ones (`absorbWeight`);
- * a training session or row is merged with the one of the device (`takeMerged`).
+ * a training session or row is merged with the one of the device (`takeMerged`), and session and diary entry settle.
  * Returns false when the device's record wins (nothing written).
  */
 export async function importRecord<T extends SyncTable>(
@@ -235,12 +241,15 @@ export async function importRecord<T extends SyncTable>(
   return db.transaction('rw', takenTables(db, [table]), async () => {
     const t = db.syncTable(table);
     const local = await t.get(backup.id);
+    const met: MetEntries = new Map();
+    noteMet(met, table, local, backup);
     if (isMergedTable(table) && local) {
       const taken = await takeMerged(db, table, local, backup);
       if (taken !== local) await queueRecord(db, table, taken);
+      await settleMet(db, met);
       return taken !== local;
     }
-    if (!incomingWins(local, backup)) return false;
+    if (!incomingWins(local, backup)) return settleMet(db, met);
     const record =
       table === 'weightEntries' && local
         ? absorbWeight(backup as WeightEntry, local as WeightEntry)
@@ -249,6 +258,7 @@ export async function importRecord<T extends SyncTable>(
           : backup;
     await t.put(record);
     await queueRecord(db, table, record);
+    await settleMet(db, met);
     return true;
   });
 }
@@ -261,7 +271,9 @@ export const queueRecord = (db: UserDb, table: SyncTable, { id, updatedAt }: Any
 export const takenTables = (db: UserDb, tables: readonly SyncTable[]): Table[] => [
   ...new Set<Table>([
     ...tables.map((t) => db.syncTable(t)),
-    ...(tables.some(isMergedTable) ? [db.syncTable('trainingChanges')] : []),
+    ...(tables.some((t) => isMergedTable(t) || t === 'exerciseEntries')
+      ? [db.trainingSessions, db.trainingChanges, db.exerciseEntries]
+      : []),
     db.outbox,
   ]),
 ];
@@ -280,12 +292,67 @@ export async function takeMerged(
 ): Promise<AnySyncRecord> {
   const { record, lost } = meetTraining(table, local as SessionRow, incoming as SessionRow);
   if (record !== local) await db.syncTable(table).put(record);
+  await keepLost(db, lost);
+  return record;
+}
+
+async function keepLost(db: UserDb, lost: readonly TrainingChange[]): Promise<void> {
   for (const change of lost) {
     if (await db.trainingChanges.get(change.id)) continue;
     await db.trainingChanges.put(change);
     await queueRecord(db, 'trainingChanges', change);
   }
-  return record;
+}
+
+/** Training sessions that were taken in, or their diary entry: by the session, every version of the entry that met. */
+export type MetEntries = Map<string, ExerciseEntry[]>;
+/** Notes a record that is taken in, with the one it meets here, also when that one wins. */
+export function noteMet(
+  met: MetEntries,
+  table: SyncTable,
+  local: AnySyncRecord | undefined,
+  incoming: AnySyncRecord,
+): void {
+  const id = table === 'trainingSessions' ? incoming.id : entrySessionId(incoming.id);
+  if (id === null || (table !== 'trainingSessions' && table !== 'exerciseEntries')) return;
+  const versions = met.get(id) ?? [];
+  if (table === 'exerciseEntries')
+    for (const v of [local, incoming]) if (v) versions.push(v as ExerciseEntry);
+  met.set(id, versions);
+}
+
+/**
+ * Settles these sessions with their diary entries (`settleSession`) after records were taken in. What changes goes into the
+ * outbox; the answer is whether anything did. Inside a transaction over `takenTables`.
+ */
+export async function settleMet(db: UserDb, met: MetEntries): Promise<boolean> {
+  let changed = false;
+  for (const [id, versions] of met) if (await settleStored(db, id, versions)) changed = true;
+  return changed;
+}
+
+/** Settles one session as it is stored with its entry and `others`, versions of that which are stored no more. */
+export async function settleStored(
+  db: UserDb,
+  sessionId: string,
+  others: readonly ExerciseEntry[] = [],
+): Promise<boolean> {
+  const session: TrainingSession | undefined = await db.trainingSessions.get(sessionId);
+  const stored = await db.exerciseEntries.get(sessionEntryId(sessionId));
+  if (!session || !stored) return false;
+  const settled = settleSession(session, [stored, ...others]);
+  await keepLost(db, settled.lost);
+  if (settled.session !== session) {
+    await db.trainingSessions.put(settled.session);
+    await queueRecord(db, 'trainingSessions', settled.session);
+  }
+  const { entry } = settled;
+  const isSame = !entry || stableStringify(entry) === stableStringify(stored);
+  if (!isSame) {
+    await db.exerciseEntries.put(entry);
+    await queueRecord(db, 'exerciseEntries', entry);
+  }
+  return !isSame || settled.session !== session;
 }
 
 /** Soft delete (tombstone) so the deletion syncs to other devices. */

@@ -44,8 +44,9 @@ export function useSetWrites(ref: tp.TodayOf, inTurn: InTurn) {
     const l = typed.l ?? now.l;
     const r = typed.r ?? now.r;
     if (ticked && (!r || r === 'x' || l === 'x')) return;
-    await tp.tickSet(db, ref, g.exerciseId, key, ticked, g.fill[key]);
-    if (ticked) await startClock();
+    const change = await tp.tickSet(db, ref, g.exerciseId, key, ticked, g.fill[key]);
+    // A set that was ticked already is no work: a clock that stands is left alone.
+    if (ticked && change.length) await startClock();
   };
   return {
     type: (g: Group, key: string, typed: Partial<tp.CellText>) => void inTurn(() => type(g, key, typed)),

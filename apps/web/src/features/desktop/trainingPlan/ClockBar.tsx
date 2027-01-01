@@ -8,6 +8,7 @@ import { IconPause, IconPlay } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import * as tp from '@/db/trainingPlan';
 import type { PlanSessions } from '@/hooks/trainingPlan';
+import { useSubmitting } from '@/hooks/useSubmitting';
 import { notifyChanged } from '@/lib/notifyChanged';
 import { cn } from '@/lib/utils';
 import { ClockLog } from './ClockLog';
@@ -47,10 +48,10 @@ export function ClockBar({
   const ticks = (shown?.rows ?? []).flatMap((r) => Object.values(shownSets(r).sets).map((c) => c.at ?? 0));
   const lastSet = Math.max(0, ...ticks) || null;
 
-  const finish = (takeAll: boolean) => {
+  const write = (takeAll: boolean) => {
     setAsking(0);
     onFinished();
-    void inTurn(async () => {
+    return inTurn(async () => {
       const id = tp.openSessionOf(await tp.readOpen(db, plan.id), unit.id)?.session.id;
       const change = await tp.finishSession(db, ref, { takeAll, today });
       if (!id || !change.length) return;
@@ -61,12 +62,15 @@ export function ClockBar({
       });
     });
   };
+  // One guard for all three buttons: a second click finishes nothing.
+  const { busy, run } = useSubmitting();
+  const finish = (takeAll: boolean) => void run(() => write(takeAll));
   /** After what is still being written, such as the cell that was left for this click. */
   const askFinish = () =>
-    void inTurn(() => tp.previewFinish(db, ref, { takeAll: false, today })).then((p) => {
-      if (!p) return;
-      if (p.open) setAsking(p.open);
-      else finish(false);
+    void run(async () => {
+      const found = await inTurn(() => tp.previewFinish(db, ref, { takeAll: false, today }));
+      if (found?.open) setAsking(found.open);
+      else if (found) await write(false);
     });
 
   return (
@@ -107,7 +111,7 @@ export function ClockBar({
                 ? 'Weiter'
                 : 'Starten'}
           </Button>
-          <Button variant="outline" disabled={!open} onClick={askFinish}>
+          <Button variant="outline" disabled={!open || busy} onClick={askFinish}>
             Beenden
           </Button>
         </>
@@ -134,7 +138,7 @@ export function ClockBar({
           />
         </PopoverContent>
       </Popover>
-      <FinishDialog open={asking} onClose={() => setAsking(0)} onFinish={finish} />
+      <FinishDialog open={asking} busy={busy} onClose={() => setAsking(0)} onFinish={finish} />
     </div>
   );
 }

@@ -198,7 +198,17 @@ it('adds the four tables of the training plan to a database of 0036; the image b
   const after = await snapshot();
   const added = Object.keys(after).filter((t) => !(t in before));
   expect(added).toEqual(['training_changes', 'training_plans', 'training_rows', 'training_sessions']);
-  for (const table of Object.keys(before)) expect(after[table], table).toEqual(before[table]);
+  // And what the diary entry of a session notes of it, empty in every entry there is.
+  const fromPlan = { column_name: 'from_plan', data_type: 'jsonb', is_nullable: 'YES', column_default: null };
+  for (const table of Object.keys(before)) {
+    const { columns, rows } = before[table] as { columns: { column_name: string }[]; rows: unknown[] };
+    const more = table === 'exercise_entries' ? [fromPlan] : [];
+    const byName = (list: { column_name: string }[]) =>
+      [...list].sort((x, y) => (x.column_name < y.column_name ? -1 : 1));
+    const now = after[table] as { columns: { column_name: string }[]; rows: unknown[] };
+    expect(byName(now.columns), table).toEqual(byName([...columns, ...more]));
+    expect(now.rows, table).toEqual(rows);
+  }
 
   await migrate(db, { migrationsFolder: before37 });
   expect(await snapshot()).toEqual(after);

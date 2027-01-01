@@ -22,6 +22,7 @@ import {
   absorbLook,
   absorbWeight,
   CLOCK_AHEAD,
+  entrySessionId,
   incomingWins,
   isMergedTable,
   MAX_CLOCK_AHEAD_MS,
@@ -29,9 +30,12 @@ import {
   meetTraining,
   requiredId,
   sessionEntryId,
+  settleSession,
+  stableStringify,
   SYNC_SCHEMAS,
   SYNC_TABLES,
   type AnySyncRecord,
+  type ExerciseEntry,
   type PullResult,
   type PushRequest,
   type PushResult,
@@ -39,9 +43,10 @@ import {
   type Settings,
   type SyncTable,
   type TrainingChange,
+  type TrainingSession,
   type WeightEntry,
 } from '@ft/shared';
-import { and, asc, eq, getTableColumns, gt, inArray, or, sql } from 'drizzle-orm';
+import { and, asc, eq, getTableColumns, gt, inArray, sql } from 'drizzle-orm';
 import type { PgTable } from 'drizzle-orm/pg-core';
 import type { Db } from '../db/client.js';
 import { appMeta, syncTables } from '../db/schema.js';
@@ -87,11 +92,14 @@ export async function push(
 
   /** Training values that gave way to another version, by id (the first one found stays). */
   const lost = new Map<string, TrainingChange>();
+  const keep = (changes: readonly TrainingChange[]) => {
+    for (const c of changes) if (!lost.has(c.id)) lost.set(c.id, c);
+  };
   /** The version that counts of a stored and an arriving one; `stored` itself when nothing of the other goes in. */
   const meet = (name: SyncTable, stored: AnySyncRecord | undefined, rec: AnySyncRecord): AnySyncRecord => {
     if (!stored || !isMergedTable(name)) return incomingWins(stored, rec) ? rec : stored!;
     const merged = meetTraining(name, stored as SessionRow, rec as SessionRow);
-    for (const c of merged.lost) if (!lost.has(c.id)) lost.set(c.id, c);
+    keep(merged.lost);
     return merged.record;
   };
 
@@ -134,6 +142,8 @@ export async function push(
 
   await db.transaction(async (tx) => {
     await lockUser(tx, userId);
+    /** Training sessions of this push, or of whose diary entry: with every version of the entry that met. */
+    const met = new Map<string, ExerciseEntry[]>();
     for (const [name, records] of byTable) {
       const t = table(name) as unknown as PgTable & { userId: any; id: any };
       const ids = [...records.keys()];
@@ -148,6 +158,13 @@ export async function push(
         const wins = incomingWins(stored, rec);
         if (wins) result.applied++;
         else result.stale.push({ table: name, id: rec.id });
+        if (name === 'trainingSessions') met.set(rec.id, met.get(rec.id) ?? []);
+        const sessionId = name === 'exerciseEntries' ? entrySessionId(rec.id) : null;
+        if (sessionId)
+          met.set(sessionId, [
+            ...(met.get(sessionId) ?? []),
+            ...([stored, rec].filter(Boolean) as ExerciseEntry[]),
+          ]);
         if (name === 'weightEntries' && stored) {
           const [winner, loser] = (wins ? [rec, stored] : [stored, rec]) as [WeightEntry, WeightEntry];
           const kept = absorbWeight(winner, loser);
@@ -161,20 +178,9 @@ export async function push(
           if (kept !== stored) winners.push(kept);
         } else if (wins) winners.push(rec);
       }
-      if (winners.length === 0) continue;
-      const cols = getTableColumns(t);
-      const set: Record<string, unknown> = {};
-      for (const [key, col] of Object.entries(cols)) {
-        if (key === 'userId' || key === 'id') continue;
-        set[key] =
-          key === 'changeSeq' ? sql`nextval('sync_seq')` : sql.raw(`excluded."${snakeCase(col.name)}"`);
-      }
-      await tx
-        .insert(t)
-        .values(winners.map((w) => ({ ...w, userId, changeSeq: sql`nextval('sync_seq')` })) as any)
-        .onConflictDoUpdate({ target: [t.userId, t.id], set });
+      await store(tx, userId, name, winners);
     }
-    await dropEntriesOfOpenSessions(tx, userId, [...(byTable.get('trainingSessions')?.keys() ?? [])]);
+    keep(await settleSessions(tx, userId, met));
     // Last, so a version of the change that came along counts. One that is there stays as it is, a deleted one too.
     // Not from the future (the clock of a device was ahead): its deletion would be older and never count.
     const changes = [...lost.values()].map((c) => ({
@@ -192,33 +198,62 @@ export async function push(
   return result;
 }
 
-/**
- * A diary entry stands for a finished session only. One device goes on with a session (its entry goes) while another one,
- * offline, changes its duration or day (the entry is written again, later): the session stays open or deleted, and plain
- * last write wins would keep the entry. The tombstone is newer than it, so it reaches every device. Only sessions of this
- * push are looked at: the entries of a finished one can arrive in a batch before it.
- */
-async function dropEntriesOfOpenSessions(tx: Pick<Db, 'select' | 'update'>, userId: string, ids: string[]) {
-  if (ids.length === 0) return;
-  const { trainingSessions: s, exerciseEntries: e } = syncTables;
-  const gone = await tx
-    .select({ id: s.id })
-    .from(s)
-    .where(and(eq(s.userId, userId), inArray(s.id, ids), or(eq(s.state, 'open'), eq(s.deleted, true))));
-  if (gone.length === 0) return;
+/** Writes records over the stored ones, each with a new place in the sequence. */
+async function store(
+  tx: Pick<Db, 'insert'>,
+  userId: string,
+  name: SyncTable,
+  records: readonly AnySyncRecord[],
+): Promise<void> {
+  if (records.length === 0) return;
+  const t = table(name) as unknown as PgTable & { userId: any; id: any };
+  const set: Record<string, unknown> = {};
+  for (const [key, col] of Object.entries(getTableColumns(t))) {
+    if (key === 'userId' || key === 'id') continue;
+    set[key] = key === 'changeSeq' ? sql`nextval('sync_seq')` : sql.raw(`excluded."${snakeCase(col.name)}"`);
+  }
   await tx
-    .update(e)
-    .set({ deleted: true, updatedAt: sql`${e.updatedAt} + 1`, changeSeq: sql`nextval('sync_seq')` })
-    .where(
-      and(
-        eq(e.userId, userId),
-        inArray(
-          e.id,
-          gone.map((g) => sessionEntryId(g.id)),
-        ),
-        eq(e.deleted, false),
-      ),
-    );
+    .insert(t)
+    .values(records.map((r) => ({ ...r, userId, changeSeq: sql`nextval('sync_seq')` })) as any)
+    .onConflictDoUpdate({ target: [t.userId, t.id], set });
+}
+
+/**
+ * A training session and its diary entry belong together (`settleSession`): after the records of a push are stored, both are
+ * brought into line, whichever of them came. `met`: by the session, every version of the entry that came in or was replaced.
+ * Returns the values that gave way. The first entry of a session is written by a device, which knows the weight of the day.
+ */
+async function settleSessions(
+  tx: Pick<Db, 'select' | 'insert'>,
+  userId: string,
+  met: ReadonlyMap<string, readonly ExerciseEntry[]>,
+): Promise<TrainingChange[]> {
+  if (met.size === 0) return [];
+  const { trainingSessions: s, exerciseEntries: e } = syncTables;
+  const ids = [...met.keys()];
+  const sessions = await tx
+    .select()
+    .from(s)
+    .where(and(eq(s.userId, userId), inArray(s.id, ids)));
+  const entries = await tx
+    .select()
+    .from(e)
+    .where(and(eq(e.userId, userId), inArray(e.id, ids.map(sessionEntryId))));
+  const entryOf = new Map(entries.map((r) => [r.id, toWire(r) as ExerciseEntry]));
+  const changed = { sessions: [] as AnySyncRecord[], entries: [] as AnySyncRecord[] };
+  const lost: TrainingChange[] = [];
+  for (const row of sessions) {
+    const session = toWire(row) as TrainingSession;
+    const stored = entryOf.get(sessionEntryId(session.id));
+    if (!stored) continue;
+    const settled = settleSession(session, [stored, ...met.get(session.id)!]);
+    lost.push(...settled.lost);
+    if (settled.session !== session) changed.sessions.push(settled.session);
+    if (stableStringify(settled.entry) !== stableStringify(stored)) changed.entries.push(settled.entry!);
+  }
+  await store(tx, userId, 'trainingSessions', changed.sessions);
+  await store(tx, userId, 'exerciseEntries', changed.entries);
+  return lost;
 }
 
 const EPOCH_KEY = 'sync_epoch';

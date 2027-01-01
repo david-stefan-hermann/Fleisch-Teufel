@@ -8,11 +8,14 @@
 import {
   absorbedCount,
   absorbedShown,
+  entrySessionId,
   historyUndone,
   isMergedTable,
   stableStringify,
   type AnySyncRecord,
   type DayNote,
+  type ExerciseEntry,
+  type SessionRow,
   type Settings,
   type SyncTable,
   type WeightEntry,
@@ -107,7 +110,12 @@ export function joined(db: UserDb, first: Change | null, next: Change): Change {
 const sameIn = (table: SyncTable, a: AnySyncRecord, b: AnySyncRecord) =>
   table === 'weightEntries'
     ? same({ ...a, history: null } as never, { ...b, history: null } as never)
-    : same(unstamped(table, a), unstamped(table, b));
+    : isSessionEntry(table, a)
+      ? same({ ...a, fromPlan: null } as never, { ...b, fromPlan: null } as never)
+      : same(unstamped(table, a), unstamped(table, b));
+/** The diary entry of a training session: what it notes of the session is the sync's (`trainingEntry.ts`), not the person's. */
+const isSessionEntry = (table: SyncTable, r: AnySyncRecord) =>
+  table === 'exerciseEntries' && entrySessionId(r.id) !== null;
 
 /**
  * Whether the record is still what the save wrote. An older version with the same content is it, too: the sync
@@ -116,6 +124,8 @@ const sameIn = (table: SyncTable, a: AnySyncRecord, b: AnySyncRecord) =>
  */
 function isWritten(db: UserDb, c: RecordChange, now: AnySyncRecord): boolean {
   if (!sameIn(c.table, now, c.record)) return false;
+  // Settled with its session it has a newer version, and still says what was written.
+  if (isSessionEntry(c.table, now)) return true;
   const [record, weight] = [c.record as WeightEntry, now as WeightEntry];
   const isWeight = c.table === 'weightEntries';
   // The day had no weight before: another device's cannot be left out of it.
@@ -123,11 +133,25 @@ function isWritten(db: UserDb, c: RecordChange, now: AnySyncRecord): boolean {
   return now.updatedAt <= versionNow(db, c) + (isWeight ? absorbedCount(record, weight) : 0);
 }
 
-/** The record as the undo stores it: as it was; a weight keeps note of the undone value (`historyUndone`). */
-const restoredFrom = ({ table, record }: RecordChange, prev: AnySyncRecord, now: AnySyncRecord) =>
+/**
+ * The record as the undo stores it: as it was; a weight keeps note of the undone value (`historyUndone`), and a change in
+ * the diary of a session's entry (`alone`: its session is not part of the save) is taken back as another change there.
+ */
+const restoredFrom = (
+  { table, record }: RecordChange,
+  prev: AnySyncRecord,
+  now: AnySyncRecord,
+  alone: boolean,
+) =>
   table === 'weightEntries'
     ? { ...prev, history: historyUndone(prev as WeightEntry, now as WeightEntry, record as WeightEntry) }
-    : prev;
+    : alone && isSessionEntry(table, prev)
+      ? { ...prev, fromPlan: (now as ExerciseEntry).fromPlan }
+      : prev;
+
+const goneWithSession = ({ fromPlan }: ExerciseEntry) => ({
+  fromPlan: fromPlan ? { ...fromPlan, deleted: true } : null,
+});
 
 /** Whether the record is already as the undo would leave it: nothing to do, and no newer change to protect. */
 const isBack = ({ table, prev }: RecordChange, now: AnySyncRecord | undefined) =>
@@ -214,15 +238,24 @@ export async function undoChange(db: UserDb, change: Change): Promise<boolean> {
       const restored = await patchRecord(db, 'dayNotes', prev.id, patch);
       known.set(versionKey({ table: 'dayNotes', record: prev }, noteEntered(db, prev)), restored!.updatedAt);
     }
+    const sessions = new Map(
+      change.flatMap((c) => (c.table === 'trainingSessions' ? [[c.record.id, c] as const] : [])),
+    );
     for (const c of back) {
       const { table, prev, record } = c;
+      // A session that goes again keeps what was entered: unreachable with it, and there when another device has finished it.
+      if (table === 'trainingRows' && !prev && sessions.get((record as SessionRow).sessionId)?.prev === null)
+        continue;
+      const alone = !sessions.has(entrySessionId(record.id) ?? '');
       if (prev) {
-        const restored = await saveRecord(db, table, restoredFrom(c, prev, c.now));
+        const restored = await saveRecord(db, table, restoredFrom(c, prev, c.now, alone));
         known.set(versionKey({ table, record: prev }), restored.updatedAt);
       } else
         await patchRecord(db, table, record.id, {
           deleted: true,
           ...purgedFields(db, table),
+          // Taken back with its session, not deleted in the diary.
+          ...(!alone && isSessionEntry(table, record) && goneWithSession(c.now as ExerciseEntry)),
         } as never);
     }
     return true;

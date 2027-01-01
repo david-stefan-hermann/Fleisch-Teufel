@@ -4,10 +4,13 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 /** Asked when "Beenden" finds sets that were not ticked. `open`: how many; 0: closed. */
 export function FinishDialog({
   open,
+  busy,
   onClose,
   onFinish,
 }: {
   open: number;
+  /** It is being finished. */
+  busy: boolean;
   onClose: () => void;
   onFinish: (takeAll: boolean) => void;
 }) {
@@ -18,10 +21,12 @@ export function FinishDialog({
           <DialogTitle>{open === 1 ? '1 Satz offen' : `${open} Sätze offen`}</DialogTitle>
         </DialogHeader>
         <DialogFooter className="flex-wrap">
-          <Button variant="outline" onClick={() => onFinish(false)}>
+          <Button variant="outline" disabled={busy} onClick={() => onFinish(false)}>
             Offen lassen
           </Button>
-          <Button onClick={() => onFinish(true)}>Alle übernehmen</Button>
+          <Button disabled={busy} onClick={() => onFinish(true)}>
+            Alle übernehmen
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

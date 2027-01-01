@@ -23,6 +23,7 @@ import {
   type TrainingSession,
 } from './schemas.js';
 import { incomingWins, nextVersion, stableStringify } from './sync.js';
+import { finishClock, reopenClock } from './trainingClock.js';
 import { madeValue, rowPlace, setLabel, shownSets } from './trainingPlan.js';
 
 /** The tables whose records carry `seen` and `marks`. */
@@ -74,12 +75,12 @@ function partsOf(table: MergedTable, record: Any): Map<string, unknown> {
 // ---------------------------------------------------------------- stamps
 
 /** A write: device and time. */
-interface Mark {
+export interface Mark {
   device: string;
   at: number;
 }
-const markText = (m: Mark) => `${m.device}:${m.at.toString(36)}`;
-function markOf(record: Tracked, part: string): Mark | null {
+export const markText = (m: Mark) => `${m.device}:${m.at.toString(36)}`;
+export function markOf(record: Tracked, part: string): Mark | null {
   const text = record.marks?.[part] ?? record.marks?.['*'];
   if (!text) return null;
   const [device, at] = text.split(':') as [string, string];
@@ -118,7 +119,7 @@ export function stampTraining<T extends Any>(
   return { ...next, seen, marks };
 }
 
-const hasSeen = (record: Tracked, mark: Mark | null) =>
+export const hasSeen = (record: Tracked, mark: Mark | null) =>
   !mark || (record.seen?.[mark.device] ?? -1) >= mark.at;
 const follows = (a: Tracked, b: Tracked) =>
   Object.entries(b.seen ?? {}).every(([device, at]) => (a.seen?.[device] ?? -1) >= at);
@@ -160,7 +161,7 @@ const sameValue = (a: SetCell | null | undefined, b: SetCell | null | undefined)
   a?.l === b?.l && a?.r === b?.r && a?.done === b?.done;
 
 /** A value that lost, as a change. Its id comes from the write it was made in: the same wherever it is found. */
-function lostChange(
+export function lostChange(
   p: Pick<TrainingChange, 'sessionId' | 'kind' | 'place' | 'label'> & {
     record: Tracked;
     short: string;
@@ -314,6 +315,9 @@ function mergeSessions(
   const m = merger(a, b);
   const lost: TrainingChange[] = [];
   const other = (side: TrainingSession) => (side === a ? b : a);
+  /** What finishing entered, before the nothing of a session begun elsewhere. */
+  const said = (field: 'unitName' | 'logged') => (later: TrainingSession) =>
+    a[field] === null ? b : b[field] === null ? a : later;
   const keep = (part: 'time' | 'date', label: string, won: TrainingSession, differs: boolean) => {
     if (compareParts(a, b, part) !== 'both' || !differs) return;
     lost.push(
@@ -332,8 +336,12 @@ function mergeSessions(
     );
   };
 
-  // Begun on both: it is there, also when one of them took it back.
+  // Begun on both, or restored on one: it is there, also when the other one deleted it.
   const life = m.side('life', (later) => (a.deleted === b.deleted ? later : a.deleted ? b : a));
+  // Only what was open was deleted, and the other one had finished it: nobody deleted a finished session.
+  const unknown = other(life);
+  const saved =
+    life.deleted && life.state === 'open' && !unknown.deleted && !hasSeen(life, markOf(unknown, 'state'));
   const { state } = m.side('state', (later) => (a.state === b.state ? later : a.state === 'done' ? a : b));
   // The clock that fits the state.
   const time = m.side('time', (later) => (a.state === b.state ? later : a.state === state ? a : b));
@@ -345,18 +353,25 @@ function mergeSessions(
     time,
     !began || !!clock.baseMs || (clock.minutes !== null && clock.minutes !== time.minutes),
   );
+  // Finished without a clock while it ran elsewhere: it ends there, too. Going on elsewhere, the duration is part of the clock.
+  let fitting: Pick<TrainingSession, 'log' | 'baseMs' | 'minutes'> = time;
+  if (state === 'done' && time.state === 'open' && time.minutes === null) {
+    const finished = markOf(a.state === 'done' ? a : b, 'state')?.at ?? 0;
+    fitting = { ...fitting, ...finishClock(time, finished, false) };
+  } else if (state === 'open' && time.minutes !== null)
+    fitting = { ...reopenClock(time, 0, false), minutes: null };
   const date = m.side('date');
   keep('date', 'Datum', date, a.date !== b.date);
 
   return {
     record: {
       ...a,
-      ...pickFields(life, SESSION_PARTS.life),
-      ...pickFields(m.side('place'), SESSION_PARTS.place),
-      ...pickFields(time, SESSION_PARTS.time),
+      ...pickFields(saved ? unknown : life, SESSION_PARTS.life),
+      ...pickFields(m.side('place', said('unitName')), SESSION_PARTS.place),
+      ...pickFields(fitting, SESSION_PARTS.time),
       ...pickFields(date, SESSION_PARTS.date),
       state,
-      logged: m.side('logged').logged,
+      logged: m.side('logged', said('logged')).logged,
       marks: m.marks,
     },
     lost,

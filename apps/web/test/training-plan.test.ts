@@ -562,16 +562,36 @@ describe('a deleted session', () => {
     expect(await entry()).toMatchObject({ deleted: false, minutes: 33 });
     expect((await session()).minutes).toBe(33);
   });
-  it('deleted for good takes its rows and changes along; the next one of the day is a new one', async () => {
+  it('deleted for good nothing of it can be reached; the next one of the day is a new one', async () => {
     const id = await trained();
     await tp.typeSet(db, id, ex[0]!, '1', { l: '44' });
     await tp.deleteSession(db, id);
     expect(await purgeRecords(db, [{ table: 'trainingSessions', id }])).toBe(1);
     expect(await trashCount(db)).toBe(0);
-    expect((await db.trainingRows.toArray()).every((r) => r.deleted)).toBe(true);
-    expect(await changes()).toEqual([]);
+    expect(await tp.trashedTraining(db)).toEqual([]);
+    expect(await tp.readPast(db, planId)).toEqual([]);
+    // Another device may bring it back: what it holds is not emptied.
+    expect((await row()).deleted).toBe(false);
     await tp.typeSet(db, day(TODAY), ex[0]!, '1', { l: '1' });
     expect(await session(sessionId(TODAY, 0, 1))).toMatchObject({ state: 'open' });
+  });
+  it('finished twice (a double click) there is one session', async () => {
+    await tp.tickSet(db, day(TODAY), ex[0]!, '1', true, { l: '40', r: '10' });
+    const opts = { takeAll: false, today: TODAY };
+    expect(await tp.finishSession(db, day(TODAY), opts)).not.toEqual([]);
+    expect(await tp.finishSession(db, day(TODAY), opts)).toEqual([]);
+    expect(await db.trainingSessions.count()).toBe(1);
+  });
+  it('a clock forgotten for days and a duration typed over it: going on keeps the duration', async () => {
+    const at = Date.now();
+    await tp.tapClock(db, day(TODAY), at - 72 * 60 * MINUTE);
+    await tp.finishSession(db, day(TODAY), { takeAll: false, today: TODAY, at });
+    await tp.editMinutes(db, sessionId(), 60);
+    await tp.reopenSession(db, sessionId(), { today: TODAY, at });
+    const going = await session();
+    expect(going).toMatchObject({ state: 'open', baseMs: 60 * MINUTE, log: [{ t: at, kind: 'start' }] });
+    await tp.finishSession(db, sessionId(), { takeAll: false, today: TODAY, at: at + 5 * MINUTE });
+    expect(await session()).toMatchObject({ minutes: 65 });
   });
 });
 

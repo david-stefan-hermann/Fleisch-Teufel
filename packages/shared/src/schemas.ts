@@ -404,6 +404,20 @@ export const exerciseEntrySchema = z.object({
    */
   steps: z.number().int().min(0).max(200_000).nullable().default(null),
   distanceM: z.number().min(0).max(300_000).nullable().default(null),
+  /**
+   * Only on the entry of a training session (`te:…`): what the session said when the entry was written, so a change or a
+   * deletion made in the diary can be told from it (`trainingEntry.ts`, which alone writes it). `details`, `at`: the rest of
+   * what a person can change there and when that was. Carried along unchanged by every other write, older app versions too.
+   */
+  fromPlan: z
+    .object({
+      minutes: z.number().int().min(0).max(1440),
+      date: isoDateSchema,
+      deleted: z.boolean(),
+      details: z.string().max(16),
+      at: z.number().int().nonnegative(),
+    })
+    .nullish(),
   /** Removed from the trash for good on some device (epoch ms); the tombstone stays for the sync. Null = shown in the trash. */
   purgedAt: z.number().int().nonnegative().nullable().default(null),
 });
@@ -747,7 +761,7 @@ export const trainingSessionSchema = z.object({
   log: z.array(clockEventSchema).max(MAX_CLOCK_EVENTS).nullable().default(null),
   /** Duration that is not in `log`, may be negative (a duration typed below it). */
   baseMs: z.number().int().min(-86_400_000).max(86_400_000).nullable().default(null),
-  /** Duration of a finished session. Counts only while it has no living diary entry (`effectiveSession`). */
+  /** Duration of a finished session; one changed in the diary is taken in (`effectiveSession`). */
   minutes: z.number().int().min(0).max(1440).nullable().default(null),
   /** Belongs into the diary. False: deleted there. Null: never was (taken over from elsewhere). */
   logged: z.boolean().nullable().default(null),

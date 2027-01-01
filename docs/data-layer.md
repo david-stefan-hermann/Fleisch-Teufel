@@ -95,16 +95,21 @@ deterministic id and add it to `requiredId()` so offline devices converge.
 - Training plans, their sessions, rows and changes, and the diary entry of a session, are written only in
   `db/trainingPlan.ts`: every function reads what is stored in its own transaction, writes only what differs and hands back a
   `Change`. Never write one of these tables, or the entry `te:…` from the plan's side, elsewhere.
-  - Every write of a session goes through `writeSession`, which lets its entry follow (`entryFor`). A session therefore comes
-    back with `restoreSession`, never with `restoreRecord` (which brings it back without its entry).
+  - Every write of a session goes through `writeSession`, which first takes in what was done with its entry in the diary
+    (`settleStored`) and then lets the entry follow (`entryFor`). A session therefore comes back with `restoreSession`, never with `restoreRecord` (which brings it back without its entry).
   - A write to a **finished** session leaves a `trainingChanges` record. In the trash that is a living record
     (`trashedTraining`), and "Endgültig löschen" makes it a tombstone; `undoStoredChange` puts its `before` back, null when the
     place changed since. A value another device had (`lost`) comes back in any case.
-  - Deleting a session writes one tombstone; its rows and changes stay alive and come back with it. Only `purgeRecords` deletes
-    them. Deleting a plan touches none of its sessions.
+  - Deleting a session writes one tombstone; its rows and changes stay alive and come back with it, and "Endgültig
+    löschen" leaves them alone, too (only `purgedAt` of the session): another device may have finished or restored it. The
+    undo of the entry that began a session leaves its rows for the same reason. Deleting a plan touches none of its sessions.
   - A deleted plan that still holds something done (a finished session, also one in the trash, or an open one with a set that
     was done) is never deleted for good: `purgeTraining` refuses. When another device did it all the same, the trash lists the
     plan again.
+  - `exerciseEntries.fromPlan` is what a session's entry notes of it, so a change made in the diary is told from one of the plan
+    (`docs/sync.md`, "Termin und Tagebucheintrag"). Only `trainingEntry.ts` and `undoChange` write it; every other write hands it
+    on, so never rebuild an entry from its fields. `undoChange` leaves it out of the comparison.
+  - Code that takes in foreign sessions or entries notes them with `noteMet` and ends with `settleMet`, in the same transaction.
   - Rows are read by session (`readPast`, `readOpen`), never as a table: a row whose session is deleted or unknown is no
     data. Finished and open sessions are read apart through the index `state`, so a tick reads only the open ones.
 - Read the entries of a list through `livingItems` / `recordsOf`, never with `where('listId').toArray()`: that reads every

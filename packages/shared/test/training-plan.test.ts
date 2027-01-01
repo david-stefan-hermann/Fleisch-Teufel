@@ -6,6 +6,7 @@ import {
   compareSets,
   effectiveSession,
   entryFor,
+  exerciseEntrySchema,
   exerciseNumbers,
   freeSessionId,
   idSchema,
@@ -19,9 +20,12 @@ import {
   reopenSession,
   sessionEntryId,
   setKeysOf,
+  settleSession,
   shortId,
   shortIdSchema,
+  stampTraining,
   tickCell,
+  trainingChangeSchema,
   trainingKcal,
   trainingRowId,
   trainingRowSchema,
@@ -505,18 +509,22 @@ describe('the diary entry of a session (entryFor)', () => {
     ],
   });
   const open: TrainingSession = { ...s, state: 'open', minutes: null, logged: null };
-  const call = (
-    before: TrainingSession | null,
-    after: TrainingSession,
-    entry?: ExerciseEntry,
-    weightKg = 80,
-  ) => entryFor({ before, after, entry, weightKg, now: 99 });
-  const written = (r: ReturnType<typeof entryFor>): ExerciseEntry => {
-    if (r.entry.do !== 'write') throw new Error(r.entry.do);
-    return { ...r.entry.data, updatedAt: 2, deleted: false, purgedAt: null };
+  const write = { weightKg: 80, now: 99 };
+  /** What a write of the plan leaves: alive, a tombstone, or `entry` itself. */
+  const written = (after: TrainingSession, e?: ExerciseEntry, weightKg = 80) =>
+    entryFor(after, e ? [e] : [], { ...write, weightKg })!;
+  const entry = written(s);
+  /** Changed or deleted in the diary: what the entry notes of the session stays as it was. */
+  const inDiary = (patch: Partial<ExerciseEntry>): ExerciseEntry => ({ ...entry, updatedAt: 200, ...patch });
+  const settled = (session: TrainingSession, ...entries: ExerciseEntry[]) => {
+    const first = settleSession(session, entries);
+    // Settled once, nothing is left to do.
+    const again = settleSession(first.session, [first.entry!]);
+    expect(again.session).toBe(first.session);
+    expect(again.entry).toBe(first.entry);
+    expect(again.lost).toEqual([]);
+    return first;
   };
-  const entry = written(call(open, s));
-  const gone = { ...entry, deleted: true };
 
   it('finishing with a minute or more writes a package with one activity', () => {
     expect(entry).toMatchObject({
@@ -535,66 +543,97 @@ describe('the diary entry of a session (entryFor)', () => {
       templateId: null,
       note: null,
     });
-    expect(written(call({ ...open, log: null }, { ...s, log: null })).loggedAt).toBe(99);
+    expect(written({ ...s, log: null }).loggedAt).toBe(99);
+    expect(exerciseEntrySchema.safeParse(entry).success).toBe(true);
   });
-  it('finishing without a duration writes none', () => {
-    for (const minutes of [null, 0]) expect(call(open, { ...s, minutes }).entry).toEqual({ do: 'none' });
+  it('finishing without a duration writes none, and without the weight of the day nobody does', () => {
+    for (const minutes of [null, 0]) expect(entryFor({ ...s, minutes }, [], write)).toBeUndefined();
+    expect(settleSession(s, []).entry).toBeUndefined();
   });
   it('a changed duration or date moves along, typed kcal stay', () => {
-    const r = written(call(s, { ...s, minutes: 30, date: '2026-10-06' }, entry, 78));
+    const r = written({ ...s, minutes: 30, date: '2026-10-06' }, entry, 78);
     expect(r).toMatchObject({ minutes: 30, date: '2026-10-06', weightKg: 78, loggedAt: entry.loggedAt });
     expect(r.kcal).toBe(trainingKcal(entry.met, 78, 30));
-    expect(written(call(s, { ...s, minutes: 30 }, { ...entry, kcal: 999 })).kcal).toBe(999);
-    expect(call(s, { ...s, unitName: 'B' }, entry).entry).toEqual({ do: 'none' });
+    expect(written({ ...s, minutes: 30 }, inDiary({ kcal: 999 })).kcal).toBe(999);
+    expect(written({ ...s, unitName: 'B' }, entry)).toBe(entry);
   });
   it('a duration of nothing and back: gone and there again', () => {
-    const none = { ...s, minutes: 0 };
-    expect(call(s, none, entry)).toEqual({ entry: { do: 'delete' }, logged: true });
-    expect(written(call(none, s, gone)).minutes).toBe(51);
+    const none = written({ ...s, minutes: 0 }, entry);
+    expect(none).toMatchObject({ deleted: true });
+    expect(written(s, none)).toMatchObject({ deleted: false, minutes: 51 });
   });
   it('going on and deleting the session take it away, finishing and restoring bring it back', () => {
-    expect(call(s, open, entry).entry).toEqual({ do: 'delete' });
-    expect(written(call(open, s, { ...gone, note: 'gut', intensity: 'vigorous' }))).toMatchObject({
-      note: 'gut',
-      intensity: 'vigorous',
-    });
-    const deleted = { ...s, deleted: true };
-    expect(call(s, deleted, entry)).toEqual({ entry: { do: 'delete' }, logged: true });
-    expect(written(call(deleted, s, gone)).minutes).toBe(51);
+    for (const without of [open, { ...s, deleted: true }]) {
+      const own = inDiary({ note: 'gut', intensity: 'vigorous' });
+      const { session, entry: gone } = settled(without, own);
+      expect(session).toBe(without);
+      expect(gone).toMatchObject({ deleted: true });
+      expect(written(s, gone)).toMatchObject({ deleted: false, note: 'gut', intensity: 'vigorous' });
+    }
   });
-  it('changed in the diary: that counts, and a later change builds on it', () => {
-    const changed = { ...entry, minutes: 50, date: '2026-10-08', note: 'müde' };
+  it('changed in the diary: that goes into the session, and a later change builds on it', () => {
+    const changed = inDiary({ minutes: 50, date: '2026-10-08', note: 'müde' });
     expect(effectiveSession(s, changed)).toMatchObject({ minutes: 50, date: '2026-10-08' });
-    expect(effectiveSession(s, gone)).toMatchObject({ minutes: 51, date: '2026-10-07' });
-    expect(effectiveSession(open, changed)).toBe(open);
-    const now = effectiveSession(s, changed);
-    expect(call(now, { ...now, unitName: 'B' }, changed).entry).toEqual({ do: 'none' });
-    expect(written(call(now, { ...now, minutes: 40 }, changed))).toMatchObject({
-      minutes: 40,
-      date: '2026-10-08',
-      note: 'müde',
+    const r = settled(s, changed);
+    expect(r).toMatchObject({ session: { minutes: 50, date: '2026-10-08' }, lost: [] });
+    expect(r.entry).toMatchObject({ minutes: 50, date: '2026-10-08', note: 'müde' });
+    expect(written({ ...r.session, minutes: 40 }, r.entry)).toMatchObject({
+      ...{ minutes: 40, date: '2026-10-08', note: 'müde' },
     });
   });
-  it('deleted in the diary: no later change brings it back, only finishing again', () => {
-    expect(call(s, { ...s, minutes: 40 }, gone)).toEqual({ entry: { do: 'none' }, logged: false });
-    const off = { ...s, logged: false };
-    expect(call(off, { ...off, minutes: 41 }, gone)).toEqual({ entry: { do: 'none' }, logged: false });
-    // Also not over the trash of the plan.
-    const trashed = call(s, { ...s, deleted: true }, gone);
-    expect(trashed.logged).toBe(false);
-    expect(call({ ...off, deleted: true }, off, gone).entry).toEqual({ do: 'none' });
-    expect(written(call({ ...open, logged: false }, s, gone)).minutes).toBe(51);
+  it('deleted in the diary: its values stay, and only finishing again brings it back', () => {
+    const r = settled(s, inDiary({ minutes: 50, deleted: true }));
+    expect(r).toMatchObject({ session: { minutes: 50, logged: false }, entry: { deleted: true } });
+    expect(written({ ...r.session, minutes: 40 }, r.entry).deleted).toBe(true);
+    expect(written({ ...r.session, logged: true }, r.entry)).toMatchObject({ deleted: false, minutes: 50 });
+    // Brought back in the diary itself it follows the session again.
+    const back = settled(r.session, { ...r.entry!, deleted: false, updatedAt: 300 });
+    expect(back).toMatchObject({ session: { logged: true }, entry: { deleted: false } });
   });
-  it('brought back in the diary itself: follows the session again', () => {
-    expect(call({ ...s, logged: false }, { ...s, logged: false, minutes: 40 }, entry)).toMatchObject({
-      entry: { do: 'write' },
-      logged: true,
-    });
+  it('taken away with the session it does not count as deleted in the diary', () => {
+    const gone = settled(open, entry).entry!;
+    expect(settled(s, gone)).toMatchObject({ session: { logged: true }, entry: { deleted: false } });
+  });
+  it('of two versions the one a person changed last keeps its kcal and note, whichever is newer', () => {
+    const own = inDiary({ kcal: 777, note: 'müde' });
+    const moved = { ...written({ ...s, date: '2026-10-06' }, entry), updatedAt: 500 };
+    for (const pair of [[own, moved] as const, [moved, own] as const])
+      expect(settled({ ...s, date: '2026-10-06' }, ...pair).entry).toMatchObject({
+        ...{ kcal: 777, note: 'müde', date: '2026-10-06', minutes: 51, updatedAt: 501 },
+      });
   });
   it('a session taken over from elsewhere gets none, until it is trained again', () => {
-    const taken = { ...s, logged: null };
-    expect(call(taken, { ...taken, minutes: 40 })).toEqual({ entry: { do: 'none' }, logged: null });
-    expect(call(taken, { ...taken, deleted: true })).toEqual({ entry: { do: 'none' }, logged: null });
+    expect(entryFor({ ...s, logged: null, minutes: 40 }, [], write)).toBeUndefined();
+  });
+
+  describe('against a change of the plan', () => {
+    const stamped = stampTraining('trainingSessions', undefined, { ...s, updatedAt: 100 }, 'aaaaaaaa');
+    const planned = (at: number) =>
+      stampTraining('trainingSessions', stamped, { ...stamped, minutes: 40, updatedAt: at }, 'aaaaaaaa');
+
+    it('the later one counts, the other is kept, and each change is taken once', () => {
+      const phone = inDiary({ minutes: 50 });
+      const later = settled(planned(300), phone);
+      expect(later.session.minutes).toBe(40);
+      expect(later.lost).toEqual([expect.objectContaining({ kind: 'time', lost: true })]);
+      expect(later.lost[0]!.before).toMatchObject({ minutes: 50 });
+      const before = settled(planned(150), phone);
+      expect(before.session.minutes).toBe(50);
+      expect(before.lost[0]!.before).toMatchObject({ minutes: 40 });
+      // The same version arrives once more.
+      expect(settleSession(before.session, [before.entry!, phone]).session).toBe(before.session);
+      for (const r of [later, before]) {
+        expect(trainingSessionSchema.safeParse(r.session).success).toBe(true);
+        expect(trainingChangeSchema.safeParse(r.lost[0]).success).toBe(true);
+      }
+    });
+    it('of a session that goes on the duration is kept as a change', () => {
+      const going = { ...stamped, state: 'open' as const, minutes: null };
+      const r = settled(going, inDiary({ minutes: 50 }));
+      expect(r.session).toMatchObject({ state: 'open', minutes: null });
+      expect(r.entry!.deleted).toBe(true);
+      expect(r.lost[0]!.before).toMatchObject({ minutes: 50 });
+    });
   });
 });
 

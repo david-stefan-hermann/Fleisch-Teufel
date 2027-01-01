@@ -1,13 +1,11 @@
 /**
- * Training plans: the pure half. What was done last time, what is next, finishing a session and going on with it, and
- * what the diary holds of it. The clock is in `trainingClock.ts`, two devices at once in `trainingMerge.ts`.
+ * Training plans: the pure half. What was done last time, what is next, finishing a session and going on with it,.
+ * The clock is in `trainingClock.ts`, the diary entry in `trainingEntry.ts`, two devices at once in `trainingMerge.ts`.
  *
  * A session has one version of every set: what was open when it was finished stays in the set itself (`SetCell.open`).
  */
-import { EXERCISE_TYPE_MAP, isAutoTrainingKcal, metFor, trainingKcal } from './exercise.js';
 import {
   CYCLE_REST,
-  type ExerciseEntry,
   type PlanExercise,
   type PlanUnit,
   type RowContent,
@@ -436,80 +434,6 @@ export function reopenSession(p: {
       minutes: null,
     },
     rows,
-  };
-}
-
-// ---------------------------------------------------------------- the diary
-
-/**
- * The session with the duration and the day that count: those of its diary entry while that lives, so a change made there
- * (on the phone, too) needs nothing of its own.
- */
-export function effectiveSession(
-  session: TrainingSession,
-  entry: Pick<ExerciseEntry, 'deleted' | 'minutes' | 'date'> | undefined,
-): TrainingSession {
-  if (!entry || entry.deleted || session.state !== 'done') return session;
-  return { ...session, minutes: Math.round(entry.minutes), date: entry.date };
-}
-
-const belongsInDiary = (s: TrainingSession | null): boolean =>
-  !!s && !s.deleted && s.state === 'done' && s.logged === true && (s.minutes ?? 0) >= 1;
-
-export type EntryWrite =
-  | { do: 'none' }
-  | { do: 'delete' }
-  | { do: 'write'; data: Omit<ExerciseEntry, 'updatedAt' | 'deleted' | 'purgedAt'> };
-
-/**
- * What a write of a session does to its diary entry, and what its `logged` becomes. `before` and `after` are effective
- * (`effectiveSession`), `entry` as stored, a deleted one too. An entry deleted in the diary stays deleted until the
- * session is finished again. Typed kcal, note, intensity and the time of logging stay.
- */
-export function entryFor(p: {
-  before: TrainingSession | null;
-  after: TrainingSession;
-  entry: ExerciseEntry | undefined;
-  /** `readTrainingWeight` of the day of `after`. */
-  weightKg: number;
-  now: number;
-}): { entry: EntryWrite; logged: boolean | null } {
-  const { before, after, entry } = p;
-  const live = !!entry && !entry.deleted;
-  let logged = after.logged;
-  if (live && after.state === 'done') logged = true;
-  else if (entry?.deleted && belongsInDiary(before)) logged = false;
-  if (!belongsInDiary({ ...after, logged })) return { entry: { do: live ? 'delete' : 'none' }, logged };
-  const minutes = after.minutes!;
-  if (live && Math.round(entry.minutes) === minutes && entry.date === after.date)
-    return { entry: { do: 'none' }, logged };
-  const type = EXERCISE_TYPE_MAP.get('strength')!;
-  const met = entry?.met ?? metFor(type, 'moderate');
-  const id = sessionEntryId(after.id);
-  return {
-    entry: {
-      do: 'write',
-      data: {
-        id,
-        groupId: id,
-        groupName: entry?.groupName ?? after.unitName,
-        typeKey: entry?.typeKey ?? type.key,
-        name: entry?.name ?? type.name,
-        intensity: entry?.intensity ?? 'moderate',
-        met,
-        minutes,
-        date: after.date,
-        weightKg: p.weightKg,
-        kcal: entry && !isAutoTrainingKcal(entry) ? entry.kcal : trainingKcal(met, p.weightKg, minutes),
-        loggedAt: entry?.loggedAt ?? after.log?.at(-1)?.t ?? p.now,
-        photoIds: entry?.photoIds ?? [],
-        templateId: entry?.templateId ?? null,
-        note: entry?.note ?? null,
-        steps: null,
-        distanceM: null,
-      },
-    },
-    logged,
   };
 }
 

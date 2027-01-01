@@ -292,7 +292,7 @@ stehen in [`features/plan.md`](features/plan.md); geschrieben wird nur in `apps/
 
 ## Trainingsplan
 
-Migration `0037`, Dexie v13. Vier Tabellen; Felder und Grenzen stehen in `packages/shared/src/schemas.ts`, die Fachregeln in
+Migration `0037`, Dexie v13. Vier Tabellen und das Feld `exerciseEntries.fromPlan`; Felder und Grenzen stehen in `packages/shared/src/schemas.ts`, die Fachregeln in
 `packages/shared/src/trainingPlan.ts` und `trainingClock.ts`.
 
 | Tabelle            | Ein Datensatz je                       | Kennung                                                                          |
@@ -325,16 +325,39 @@ Die Regeln:
 4. Ein anderswo gemachter Satz hebt „weggelassen“ auf; Eingetragenes macht eine entfernte Zeile wieder lebendig. Zeigt die Zeile danach
    eine andere Übung als die, in der ein Gerät Werte eingetragen hat, liegt dessen ganze Zeile als Änderung (`kind: 'row'`) bereit.
 5. Ein beendeter Termin bleibt beendet, wenn das andere Gerät davon nichts wusste und nur die Uhr bedient hat. Dessen Verlauf liegt als
-   Änderung (`kind: 'time'`) bereit. Ein gelöschter Termin bleibt gelöscht; was anderswo darin geändert wurde, kommt beim
-   Wiederherstellen mit.
-6. Ein Tagebucheintrag `te:…` steht nur für einen beendeten Termin. Führt ein Gerät den Termin weiter, während ein anderes offline Dauer
-   oder Datum ändert (und damit den Eintrag neu schreibt), setzt der Server am Ende des Push den Grabstein auf den Eintrag
-   (`updatedAt` + 1), sobald ein Termin dieses Push offen oder gelöscht ist. Nur Termine lösen das aus: Die Einträge eines beendeten
-   Termins können in einem Paket davor ankommen. Die Dauer selbst liegt als Änderung bereit.
+   Änderung (`kind: 'time'`) bereit. Lief die Uhr nur dort, endet sie mit dem Beenden und ergibt die Dauer.
+6. **Ein Löschen zählt für ein beendetes Training nur, wenn das löschende Gerät es beendet kannte.** Hat es nur den offenen Termin
+   gelöscht (auch endgültig, mit dem Plan oder durch „Rückgängig“ an der ersten Eingabe) und ein anderes ihn inzwischen beendet, lebt das
+   beendete Training weiter. Sonst bleibt ein gelöschter Termin gelöscht; was anderswo darin geändert wurde, kommt beim Wiederherstellen
+   mit. Hat ein Gerät wiederhergestellt, was ein anderes gleichzeitig gelöscht hat, ist es da.
+7. „Endgültig löschen“ setzt nur `purgedAt` am Termin. Zeilen und Änderungen bleiben unverändert und sind ohne lebenden Termin nicht
+   erreichbar: Wären sie Grabsteine, käme ein anderswo wiederhergestelltes oder beendetes Training leer zurück. Ein endgültig gelöschter
+   Plan, der noch Beendetes hält, steht wieder im Papierkorb.
 
 Das Ergebnis hängt nicht davon ab, wer zuerst ankommt und wer zusammenführt: Es ist überall derselbe Datensatz mit einer Version, die
 1 ms neuer ist als beide, und die Änderungen haben dieselben Kennungen. Ihr `updatedAt` ist der Zeitpunkt der unterlegenen Eingabe;
 eine schon gelöschte oder zurückgenommene Änderung lebt deshalb nicht wieder auf. Gespeichert wird sie nur, wenn es ihre Kennung noch nicht gibt.
+
+**Termin und Tagebucheintrag.** Für `te:…` gilt nach jedem Zusammentreffen (`push`, Pull, Sicherung, Schreiben im Plan) eine Regel,
+`settleSession` (`packages/shared/src/trainingEntry.ts`), statt Last-Write-Wins gegen den Termin:
+
+- **Der Termin hat recht, der Eintrag folgt.** Beendet, nicht gelöscht, im Tagebuch gewollt (`logged: true`) und mindestens 1 Minute:
+  Der Eintrag lebt mit Dauer und Datum des Termins. Sonst ist er ein Grabstein.
+- **Was jemand im Tagebuch tut, geht zuerst in den Termin.** Der Eintrag merkt sich in `fromPlan`, was der Termin beim Schreiben sagte
+  (Dauer, Datum, gelöscht). Weicht er davon ab, war das eine Person im Tagebuch, auch mit einer älteren App-Version: Die kennt das Feld
+  nicht, trägt es aber unverändert mit (`patchRecord`). Dauer und Datum werden ein eigener Schreibvorgang am Termin, mit Marke und
+  `seen` wie von einem Gerät. Kannte die Person den Wert des Termins, gilt ihrer; sonst der spätere, und der andere liegt als
+  Änderung mit `lost` bereit. Ist der Termin wieder offen, liegt die Dauer ebenso bereit.
+- **Gelöscht im Tagebuch** heißt: Grabstein, aber `fromPlan.deleted` ist `false`. Das setzt `logged: false`, und der Eintrag kommt erst
+  nach „Weiter trainieren“ und „Beenden“ zurück (oder wenn er im Tagebuch selbst zurückgeholt wird). Der Grabstein eines offenen oder
+  gelöschten Termins trägt `fromPlan.deleted: true` und verschwindet, sobald der Termin wieder beendet ist.
+- **Getippte kcal, Notiz, Intensität und der Rest** kommen aus der Fassung, in der eine Person sie zuletzt geändert hat (`fromPlan.details`,
+  `fromPlan.at`), auch wenn eine andere Fassung die neuere ist. Gerechnete kcal folgen der Dauer.
+
+Es werden alle Fassungen des Eintrags angesehen, die aufeinandertreffen, auch die unterlegene. Nach einem Durchgang gibt es keine
+Abweichung mehr: Ein zweiter ändert nichts, deshalb schieben Geräte und Server nichts hin und her. Den ersten Eintrag eines Termins
+schreibt nur ein Gerät, denn es kennt das Gewicht des Tages (`addMissingEntries` nach dem Pull, wenn die Dauer erst beim Zusammenführen
+entstand). Einträge ohne `te:` berührt das nicht.
 
 **Warum so**: Eine feinere Aufteilung (ein Datensatz je Satz) hilft nicht, denn auch zwei Fassungen desselben Satzes verlieren eine. Ob
 etwas verloren geht oder nur ordentlich geändert wurde, sieht man einer Fassung ohne `seen` nicht an: Jede gewöhnliche zweite Änderung
@@ -565,7 +588,7 @@ Die Hauswartung löscht Bilder, die 30 Tage nach dem Hochladen kein Foto mit `pu
 
 - `packages/shared/test/sync.test.ts`: LWW-Regel, Gleichstand, Grabsteine
 - `packages/shared/test/training-merge.test.ts`: zwei und drei Geräte am selben Termin, jede Regel und zufällige Reihenfolgen;
-  `training-plan.test.ts` und `training-clock.test.ts`: die Fachregeln des Trainingsplans
+  `training-plan.test.ts` und `training-clock.test.ts`: die Fachregeln des Trainingsplans und der Tagebucheintrag
 - `apps/web/test/training-stamps.test.ts`: Gerätekennung, Stempel und Rückgängig auf einem Gerät
 - `packages/shared/test/weight-history.test.ts`: frühere Werte eines Gewichts, jede Regel
 - `apps/api/test/sync.test.ts`: Server: Round-Trip aller Tabellen, Nutzer-Isolation, LWW, Paging über

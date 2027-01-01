@@ -216,6 +216,7 @@ describe('sync', () => {
           photoIds: ['training-photo-1'],
           steps: null,
           distanceM: null,
+          fromPlan: null,
           purgedAt: null,
         },
       },
@@ -242,6 +243,7 @@ describe('sync', () => {
           photoIds: [],
           steps: null,
           distanceM: null,
+          fromPlan: null,
           purgedAt: null,
         },
       },
@@ -268,6 +270,7 @@ describe('sync', () => {
           photoIds: null,
           steps: 8432,
           distanceM: 6100,
+          fromPlan: null,
           purgedAt: null,
         },
       },
@@ -660,6 +663,7 @@ describe('sync', () => {
       photoIds: null,
       steps: null,
       distanceM: null,
+      fromPlan: null,
       purgedAt: null,
     });
     expect(changes.find((c) => c.data.id === oldTemplate.id)?.data).toEqual({
