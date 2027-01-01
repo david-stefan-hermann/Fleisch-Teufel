@@ -29,7 +29,7 @@ import { fmt0, fmt1, fmtDate, fmtPhotoWhen, fmtWeekdayShort } from '@/lib/format
 import { notify } from '@/lib/notify';
 import { DeskGate } from '../data/deskData';
 import { PhotoWindow } from '../shared/PhotoWindow';
-import { NoPhotos, PoseChoice, usePhotoData, usePose, type PhotoData } from './parts';
+import { NoPhotos, PhotoDrop, PoseChoice, usePhotoData, usePose, type PhotoData } from './parts';
 import { ofPose, ratioOf } from './series';
 import { photoPair, photoPose, photoView, refOf } from './state';
 
@@ -42,6 +42,8 @@ const photosText = (n: number) => `${fmt0(n)} ${n === 1 ? 'Foto' : 'Fotos'}`;
  * opens a photo big, holding, Ctrl and Shift mark. Head and filter stay, only the photos scroll.
  */
 export function DeskPhotosPage() {
+  // A new photo has no pose: a filter would hide it.
+  const showAll = () => photoPose.set(null);
   return (
     <DesktopPage
       title="Alle Fotos"
@@ -53,11 +55,11 @@ export function DeskPhotosPage() {
               Vergleich
             </Link>
           </Button>
-          {/* A new photo has no pose: a filter would hide it. */}
-          <AddPhotosButton stay onPick={() => photoPose.set(null)} />
+          <AddPhotosButton stay onPick={showAll} />
         </>
       }
     >
+      <PhotoDrop onPick={showAll} />
       <DeskGate>
         <Content />
       </DeskGate>
