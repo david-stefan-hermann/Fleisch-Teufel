@@ -6,7 +6,13 @@
  * Keep this file free of `@/` aliases: the API test suite imports it to run real
  * device ↔ server sync tests.
  */
-import Dexie, { type DBCore, type EntityTable, type PromiseExtended, type Table } from 'dexie';
+import Dexie, {
+  type DBCore,
+  type EntityTable,
+  type PromiseExtended,
+  type Table,
+  type TransactionMode,
+} from 'dexie';
 import type { LocalPhoto } from './photos';
 import type { LocalProgressMedia } from './progressMedia';
 import { shortId } from '@ft/shared';
@@ -432,6 +438,19 @@ export class UserDb extends Dexie {
       trainingRows: 'id, sessionId',
       trainingChanges: 'id, sessionId',
     });
+    // A transaction that writes `exerciseEntries` may write the training session of the entry, too (`writeRecord`): its tables
+    // come along here, so no caller can forget them.
+    const begin = this.transaction as (mode: TransactionMode, tables: unknown[], scope: unknown) => unknown;
+    const transaction = (mode: TransactionMode, ...rest: unknown[]) => {
+      const scope = rest.pop();
+      const tables = rest.flat() as (Table | string)[];
+      const writesEntries =
+        mode.startsWith('rw') &&
+        tables.some((t) => (typeof t === 'string' ? t : t.name) === 'exerciseEntries');
+      const along = writesEntries ? [this.trainingSessions, this.trainingChanges, this.outbox] : [];
+      return begin.call(this, mode, [...tables, ...along], scope);
+    };
+    Object.assign(this, { transaction });
     // Every opening, also after the browser closed the database.
     this.on('ready', () => this.readDevice(), true);
     this.use({ stack: 'dbcore', name: 'markEntries', create: markEntries });

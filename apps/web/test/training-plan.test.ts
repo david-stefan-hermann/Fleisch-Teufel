@@ -4,10 +4,12 @@
  */
 import {
   addDays,
+  addPause,
   CYCLE_REST,
   lastValues,
   madeValue,
   rowPlace,
+  runTime,
   sessionEntryId,
   timerState,
   trainingRowId,
@@ -96,7 +98,10 @@ async function stored(id = sessionId()) {
     session: plain([await session(id)]),
     rows: plain((await db.trainingRows.where('sessionId').equals(id).toArray()).filter((r) => !r.deleted)),
     changes: plain(await changes(id)),
-    entry: plain([(await entry(id))!].filter((e) => e && !e.deleted)),
+    entry: plain([(await entry(id))!].filter((e) => e && !e.deleted)).map((e) => ({
+      ...e,
+      fromPlan: { ...e.fromPlan, version: 0 },
+    })),
   };
 }
 
@@ -229,6 +234,21 @@ describe('the clock', () => {
     expect(await tp.editLog(db, sessionId(), () => null)).toEqual([]);
     expect(await changes()).toEqual([]);
   });
+  it('with pauses entered by hand, finished and going on many times, it can still be finished', async () => {
+    await tp.tapClock(db, day(TODAY), T0);
+    for (let i = 1; i < 120; i++) {
+      const pause = (log: readonly ClockEvent[]) =>
+        addPause(log, T0 + i * MINUTE, T0 + i * MINUTE + 9000, Date.now());
+      expect(await tp.editLog(db, sessionId(), pause)).not.toEqual([]);
+    }
+    for (let i = 0; i < 20; i++) {
+      await tp.finishSession(db, day(TODAY), { takeAll: false, today: TODAY, at: T0 + (150 + i) * MINUTE });
+      expect(await session()).toMatchObject({ state: 'done' });
+      await tp.reopenSession(db, sessionId(), { today: TODAY, at: T0 + (150 + i) * MINUTE + 1 });
+    }
+    // 119 pauses of 9 s; every one counts, also those the log does not hold any more.
+    expect(runTime(await session(), T0 + 169 * MINUTE)).toBe(169 * MINUTE - 119 * 9000 - 19);
+  });
 });
 
 describe('finishing', () => {
@@ -318,7 +338,8 @@ describe('the diary entry', () => {
     const id = await trained();
     const before = await stored();
     await deleteRecord(db, 'exerciseEntries', sessionEntryId(id));
-    expect(await stored()).toEqual({ ...before, entry: [] });
+    const unlogged = before.session.map((s) => ({ ...s, logged: false }));
+    expect(await stored()).toEqual({ ...before, session: unlogged, entry: [] });
     await tp.typeSet(db, id, ex[0]!, '1', { l: '45' });
     await tp.editMinutes(db, id, 44);
     await tp.editDate(db, id, YESTERDAY);

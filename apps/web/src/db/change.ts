@@ -14,7 +14,6 @@ import {
   stableStringify,
   type AnySyncRecord,
   type DayNote,
-  type ExerciseEntry,
   type SessionRow,
   type Settings,
   type SyncTable,
@@ -133,25 +132,11 @@ function isWritten(db: UserDb, c: RecordChange, now: AnySyncRecord): boolean {
   return now.updatedAt <= versionNow(db, c) + (isWeight ? absorbedCount(record, weight) : 0);
 }
 
-/**
- * The record as the undo stores it: as it was; a weight keeps note of the undone value (`historyUndone`), and a change in
- * the diary of a session's entry (`alone`: its session is not part of the save) is taken back as another change there.
- */
-const restoredFrom = (
-  { table, record }: RecordChange,
-  prev: AnySyncRecord,
-  now: AnySyncRecord,
-  alone: boolean,
-) =>
+/** The record as the undo stores it: as it was; a weight keeps note of the undone value (`historyUndone`). */
+const restoredFrom = ({ table, record }: RecordChange, prev: AnySyncRecord, now: AnySyncRecord) =>
   table === 'weightEntries'
     ? { ...prev, history: historyUndone(prev as WeightEntry, now as WeightEntry, record as WeightEntry) }
-    : alone && isSessionEntry(table, prev)
-      ? { ...prev, fromPlan: (now as ExerciseEntry).fromPlan }
-      : prev;
-
-const goneWithSession = ({ fromPlan }: ExerciseEntry) => ({
-  fromPlan: fromPlan ? { ...fromPlan, deleted: true } : null,
-});
+    : prev;
 
 /** Whether the record is already as the undo would leave it: nothing to do, and no newer change to protect. */
 const isBack = ({ table, prev }: RecordChange, now: AnySyncRecord | undefined) =>
@@ -241,21 +226,22 @@ export async function undoChange(db: UserDb, change: Change): Promise<boolean> {
     const sessions = new Map(
       change.flatMap((c) => (c.table === 'trainingSessions' ? [[c.record.id, c] as const] : [])),
     );
-    for (const c of back) {
+    // A session before its diary entry, which follows it (`writeEntry`).
+    const inOrder = [...back].sort(
+      (x, y) => Number(y.table === 'trainingSessions') - Number(x.table === 'trainingSessions'),
+    );
+    for (const c of inOrder) {
       const { table, prev, record } = c;
       // A session that goes again keeps what was entered: unreachable with it, and there when another device has finished it.
       if (table === 'trainingRows' && !prev && sessions.get((record as SessionRow).sessionId)?.prev === null)
         continue;
-      const alone = !sessions.has(entrySessionId(record.id) ?? '');
       if (prev) {
-        const restored = await saveRecord(db, table, restoredFrom(c, prev, c.now, alone));
+        const restored = await saveRecord(db, table, restoredFrom(c, prev, c.now));
         known.set(versionKey({ table, record: prev }), restored.updatedAt);
       } else
         await patchRecord(db, table, record.id, {
           deleted: true,
           ...purgedFields(db, table),
-          // Taken back with its session, not deleted in the diary.
-          ...(!alone && isSessionEntry(table, record) && goneWithSession(c.now as ExerciseEntry)),
         } as never);
     }
     return true;

@@ -107,8 +107,12 @@ deterministic id and add it to `requiredId()` so offline devices converge.
     was done) is never deleted for good: `purgeTraining` refuses. When another device did it all the same, the trash lists the
     plan again.
   - `exerciseEntries.fromPlan` is what a session's entry notes of it, so a change made in the diary is told from one of the plan
-    (`docs/sync.md`, "Termin und Tagebucheintrag"). Only `trainingEntry.ts` and `undoChange` write it; every other write hands it
-    on, so never rebuild an entry from its fields. `undoChange` leaves it out of the comparison.
+    (`docs/sync.md`, "Termin und Tagebucheintrag"). Only `trainingEntry.ts` writes it, for every write through `writeRecord`
+    (`writeEntry`), whatever the caller hands in. `undoChange` leaves it out of the comparison.
+  - A write to the entry `te:…` is a write to its session, too, in the same transaction. `UserDb.transaction` adds the tables to every
+    transaction that writes `exerciseEntries`, so callers name only their own. An undo puts a session back before its entry.
+  - What grows in these records is bounded where it is written (`limitedSeen`, `shortened`), and what is derived is checked against
+    its schema before it is stored: a record no device can read is a lost training. Keep both when adding a list or a derived field.
   - Code that takes in foreign sessions or entries notes them with `noteMet` and ends with `settleMet`, in the same transaction.
   - Rows are read by session (`readPast`, `readOpen`), never as a table: a row whose session is deleted or unknown is no
     data. Finished and open sessions are read apart through the index `state`, so a tick reads only the open ones.

@@ -12,7 +12,6 @@
 import {
   allOut,
   closeSession,
-  condensed,
   CYCLE_REST,
   effectiveSession,
   entryFor,
@@ -32,6 +31,7 @@ import {
   sessionEntryId,
   setKeysOf,
   setLabel,
+  shortened,
   shortId,
   shownSets,
   stableStringify,
@@ -174,7 +174,8 @@ async function sessionNow(db: UserDb, id: string): Promise<TrainingSession | und
  * Writes a session and what follows from it for its diary entry (`entryFor`). `after`: on top of `sessionNow`. What was
  * done in the diary since is taken in first: this write builds on it.
  */
-async function writeSession(db: UserDb, after: TrainingSession): Promise<void> {
+async function writeSession(db: UserDb, session: TrainingSession): Promise<void> {
+  const after = shortened(session);
   await settleStored(db, after.id);
   const stored = await db.trainingSessions.get(after.id);
   const entry = await db.exerciseEntries.get(sessionEntryId(after.id));
@@ -517,14 +518,6 @@ export const removeAddedExercise = (db: UserDb, ref: SessionRef, exerciseId: str
 
 // ---------------------------------------------------------------- the clock
 
-/** Long before the 200 events a log may have: the rest of the way needs room for a few more. */
-const FULL_LOG = 180;
-/** A log that got too long goes on as a duration. */
-const roomy = (
-  c: Pick<TrainingSession, 'log' | 'baseMs'>,
-  at: number,
-): Pick<TrainingSession, 'log' | 'baseMs'> => ((c.log?.length ?? 0) < FULL_LOG ? c : condensed(c, at));
-
 const push = (s: TrainingSession, kind: ClockEvent['kind'], at: number): TrainingSession => ({
   ...s,
   log: [...(s.log ?? []), { t: Math.max(at, s.log?.at(-1)?.t ?? 0), kind }],
@@ -545,7 +538,7 @@ export const tapClock = (db: UserDb, ref: SessionRef, at = Date.now()): Promise<
     const { session } = found;
     if (timerState(session.log) === 'running') return writeSession(db, push(session, 'pause', at));
     await pauseOthers(db, session.id, at);
-    const next = { ...session, ...roomy(session, at) };
+    const next = { ...session };
     // An end in an open session (two devices) is only a pause.
     if (next.log?.at(-1)?.kind === 'end')
       next.log = [...next.log.slice(0, -1), { ...next.log.at(-1)!, kind: 'pause' }];
@@ -667,10 +660,8 @@ export const reopenSession = (
     const unit = (await unitOf(db, session.planId, session.unitId)) ?? null;
     const open = reopened({ session, rows: await rowsOf(db, sessionId), unit, at, today });
     const next = { ...session, ...open.session };
-    const running = timerState(next.log) === 'running';
-    Object.assign(next, roomy(next, at));
-    if (running) await pauseOthers(db, sessionId, at);
-    await writeSession(db, running && !next.log ? push(next, 'start', at) : next);
+    if (timerState(next.log) === 'running') await pauseOthers(db, sessionId, at);
+    await writeSession(db, next);
     for (const row of open.rows) await writeRow(db, sessionId, row.exerciseId, row);
   });
 

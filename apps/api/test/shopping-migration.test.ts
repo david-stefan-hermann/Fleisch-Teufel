@@ -193,6 +193,10 @@ it('adds the four tables of the training plan to a database of 0036; the image b
   await db.execute(
     sql`insert into weight_entries (user_id, id, updated_at, date, kg) values (${user!.id}, 'w:2026-12-01', 1, '2026-12-01', 80)`,
   );
+  await db.execute(
+    sql`insert into exercise_entries (user_id, id, updated_at, date, logged_at, type_key, name, minutes, intensity, met, weight_kg, kcal)
+      values (${user!.id}, 'e1', 1, '2026-12-01', 1, 'strength', 'Krafttraining', 50, 'moderate', 5, 80, 300)`,
+  );
   const before = await snapshot();
   await migrate(db, { migrationsFolder: migrationsUpTo(38, '0037_training-plan') });
   const after = await snapshot();
@@ -206,8 +210,10 @@ it('adds the four tables of the training plan to a database of 0036; the image b
     const byName = (list: { column_name: string }[]) =>
       [...list].sort((x, y) => (x.column_name < y.column_name ? -1 : 1));
     const now = after[table] as { columns: { column_name: string }[]; rows: unknown[] };
+    if (table === 'exercise_entries') expect(rows).toHaveLength(1);
     expect(byName(now.columns), table).toEqual(byName([...columns, ...more]));
-    expect(now.rows, table).toEqual(rows);
+    const empty = more.length ? { from_plan: null } : {};
+    expect(now.rows, table).toEqual(rows.map((r) => ({ ...(r as object), ...empty })));
   }
 
   await migrate(db, { migrationsFolder: before37 });

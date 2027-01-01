@@ -26,11 +26,13 @@ import {
   CLOCK_AHEAD,
   incomingWins,
   isMergedTable,
+  meetEntry,
   MAX_PUSH_RECORDS,
   stableStringify,
   SYNC_SCHEMAS,
   SYNC_TABLES,
   type AnySyncRecord,
+  type ExerciseEntry,
   type PullResult,
   type PushResult,
   type Settings,
@@ -556,7 +558,9 @@ export class SyncEngine {
                   )
                 : table === 'settings'
                   ? takeSettings(local as Settings | undefined, data as Settings)
-                  : data;
+                  : table === 'exerciseEntries' && local
+                    ? meetEntry(local as ExerciseEntry, data as ExerciseEntry)
+                    : data;
             await t.put(taken);
             if (taken.updatedAt !== data.updatedAt) {
               // It took over what only this device knew: that goes up, in this run.

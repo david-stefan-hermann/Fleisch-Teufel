@@ -100,6 +100,7 @@ export async function push(
     if (!stored || !isMergedTable(name)) return incomingWins(stored, rec) ? rec : stored!;
     const merged = meetTraining(name, stored as SessionRow, rec as SessionRow);
     keep(merged.lost);
+    noteRefused(userId, merged.refused);
     return merged.record;
   };
 
@@ -248,12 +249,19 @@ async function settleSessions(
     if (!stored) continue;
     const settled = settleSession(session, [stored, ...met.get(session.id)!]);
     lost.push(...settled.lost);
+    noteRefused(userId, settled.refused);
     if (settled.session !== session) changed.sessions.push(settled.session);
     if (stableStringify(settled.entry) !== stableStringify(stored)) changed.entries.push(settled.entry!);
   }
   await store(tx, userId, 'trainingSessions', changed.sessions);
   await store(tx, userId, 'exerciseEntries', changed.entries);
   return lost;
+}
+
+/** Something derived that does not pass its schema is not stored: no device could take it (ids and reasons only). */
+function noteRefused(userId: string, refused: readonly string[] | undefined): void {
+  if (refused?.length)
+    log.error('derived training data not stored', { userId, refused: refused.slice(0, 20) });
 }
 
 const EPOCH_KEY = 'sync_epoch';

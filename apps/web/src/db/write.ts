@@ -27,6 +27,7 @@ import {
   type TrainingChange,
   type TrainingSession,
   type WeightEntry,
+  writeEntry,
 } from '@ft/shared';
 import Dexie, { type Table, type Transaction } from 'dexie';
 import type { Change, UserDb } from './dexie';
@@ -206,9 +207,13 @@ async function writeRecord<T extends SyncTable>(
       deleted,
       updatedAt: nextVersion(prev?.updatedAt, now()),
     } as SyncRecordMap[T];
-    const record = isMergedTable(table)
-      ? (stampTraining(table, prev as SessionRow | undefined, next as SessionRow, db.device) as typeof next)
-      : next;
+    const record = (
+      isMergedTable(table)
+        ? stampTraining(table, prev as SessionRow | undefined, next as SessionRow, db.device)
+        : table === 'exerciseEntries'
+          ? await entryOfSession(db, prev as ExerciseEntry | undefined, next as ExerciseEntry)
+          : next
+    ) as typeof next;
     // Validate before it can ever reach the server (a rejected record would be dropped there).
     validate(table, record);
     await t.put(record);
@@ -216,6 +221,34 @@ async function writeRecord<T extends SyncTable>(
     track(table, prev, record);
     return record;
   });
+}
+
+/**
+ * The diary entry of a training session as it is to be stored: what the person changed with it goes into the session at once
+ * (`writeEntry`), so that two devices only ever merge sessions. Every other entry, and one whose session this device does not
+ * have yet, as it is. `UserDb.transaction` brings the tables along.
+ */
+async function entryOfSession(
+  db: UserDb,
+  prev: ExerciseEntry | undefined,
+  next: ExerciseEntry,
+): Promise<ExerciseEntry> {
+  const sessionId = entrySessionId(next.id);
+  const session = sessionId === null ? undefined : await db.trainingSessions.get(sessionId);
+  if (!session) return next;
+  const written = writeEntry(session, prev, next, db.device);
+  noteRefused(written.refused);
+  await keepLost(db, written.lost);
+  if (written.session !== session) {
+    await db.trainingSessions.put(written.session);
+    await queueRecord(db, 'trainingSessions', written.session);
+  }
+  return written.entry;
+}
+
+/** Something derived that does not pass its schema is not stored: a fault of the app, which must not stay unseen. */
+function noteRefused(refused: readonly string[] | undefined): void {
+  if (refused?.length) console.error('training data not stored', refused);
 }
 
 /** The checks of the server's push: the schema and the fixed id of one-per-day records. */
@@ -290,7 +323,8 @@ export async function takeMerged(
   local: AnySyncRecord,
   incoming: AnySyncRecord,
 ): Promise<AnySyncRecord> {
-  const { record, lost } = meetTraining(table, local as SessionRow, incoming as SessionRow);
+  const { record, lost, refused } = meetTraining(table, local as SessionRow, incoming as SessionRow);
+  noteRefused(refused);
   if (record !== local) await db.syncTable(table).put(record);
   await keepLost(db, lost);
   return record;
@@ -341,6 +375,7 @@ export async function settleStored(
   const stored = await db.exerciseEntries.get(sessionEntryId(sessionId));
   if (!session || !stored) return false;
   const settled = settleSession(session, [stored, ...others]);
+  noteRefused(settled.refused);
   await keepLost(db, settled.lost);
   if (settled.session !== session) {
     await db.trainingSessions.put(settled.session);
