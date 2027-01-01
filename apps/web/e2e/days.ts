@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 
 /** The hour a day of the app begins at (shared `DEFAULT_DAY_START_HOUR`): before it, it is still yesterday. */
-const DAY_START_HOUR = 5;
+export const DAY_START_HOUR = 5;
 
 /**
  * The app's day `offset` days from its today, as the browser of the test sees it: the calendar day,

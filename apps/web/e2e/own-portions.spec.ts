@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { createAccount } from './account';
+import { appDay } from './days';
 import { tapFooter } from './footer';
 import { pickFromPage } from './headMenu';
 import { nameTitle, saveNamed } from './rename';
@@ -31,7 +32,7 @@ const toDiary = /:\d+\/(\?.*)?$/;
 async function newFood(page: Page) {
   // The onboarding page may still be replacing the URL.
   await expect(async () => {
-    await page.goto('/custom-food/new?meal=0&date=' + new Date().toLocaleDateString('sv'));
+    await page.goto('/custom-food/new?meal=0&date=' + (await appDay(page)));
     await expect(nameTitle(page)).toBeVisible({ timeout: 2_000 });
   }).toPass();
   await typeInto(page.getByLabel('Kalorien').first(), '400');

@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
+import { DAY_START_HOUR } from './days';
 
 export interface SeedPhoto {
   /** Days before today. */
@@ -21,11 +22,13 @@ export async function seedHistory(
 ) {
   const files = images.map((f) => [...readFileSync(f)]);
   await page.evaluate(
-    async ({ days, photos, files }) => {
+    async ({ days, photos, files, start }) => {
       const pad = (n: number) => String(n).padStart(2, '0');
       const iso = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
       const dayAgo = (n: number) => {
         const d = new Date();
+        // Before the day start it is still yesterday for the app (`appDay`).
+        if (d.getHours() < start) d.setDate(d.getDate() - 1);
         d.setHours(12, 0, 0, 0);
         d.setDate(d.getDate() - n);
         return d;
@@ -124,6 +127,6 @@ export async function seedHistory(
         if (!r.ok) throw new Error(`push ${r.status}`);
       }
     },
-    { days, photos, files },
+    { days, photos, files, start: DAY_START_HOUR },
   );
 }
