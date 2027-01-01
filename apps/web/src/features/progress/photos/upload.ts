@@ -119,14 +119,27 @@ export function clearSessionPhotos() {
   if (state.added.length) update({ added: [] });
 }
 
+/** By type, else by name (a HEIC often has no type outside Safari). */
+const isImageFile = (f: File) => f.type.startsWith('image/') || /\.(heic|heif|jpe?g|png|webp)$/i.test(f.name);
+
+/**
+ * The files a person chose or dropped: what is no image is refused in one message, the images are
+ * queued. `onPicked` runs when there are images, before they are read.
+ */
+export function takeProgressPhotos(db: UserDb, files: readonly File[], onPicked?: () => void) {
+  const images = files.filter(isImageFile);
+  if (images.length < files.length) notify.error('Nur Bilder können hochgeladen werden');
+  if (images.length === 0) return;
+  onPicked?.();
+  void addProgressFiles(db, images);
+}
+
 /**
  * Queues the chosen files: one after the other, each stored on its own (a file that cannot be read
  * is skipped with a toast). Resolves when all of them are through.
  */
 export function addProgressFiles(db: UserDb, files: readonly File[]): Promise<void> {
-  const list = files.filter(
-    (f) => f.type.startsWith('image/') || /\.(heic|heif|jpe?g|png|webp)$/i.test(f.name),
-  );
+  const list = files.filter(isImageFile);
   if (list.length === 0) return chain;
   update({ waiting: state.waiting + list.length });
   for (const file of list) {
@@ -164,9 +177,7 @@ export function pickProgressPhotos(db: UserDb, onPicked?: () => void) {
   input.addEventListener('change', () => {
     const files = [...(input.files ?? [])];
     input.remove();
-    if (files.length === 0) return;
-    onPicked?.();
-    void addProgressFiles(db, files);
+    takeProgressPhotos(db, files, onPicked);
   });
   input.addEventListener('cancel', () => input.remove());
   document.body.append(input);

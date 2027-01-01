@@ -255,6 +255,7 @@ the area file named above each group.
 - Details of an entry: `DetailPanel`, `DetailBlock`
 - A new name or a rename in place: `NewName`, `InlineName`, `FieldCheck`
 - A place that keeps its height, a photo in a tile: `RowBox`, `PhotoStage`
+- Files dragged from the computer onto a page: `FileDrop`
 - A phone page in a window (`PhoneWindow` only), in a card: `PhoneScreen`, `PageCard`, `PageTiles`
 - Big photos, amounts in a row, dragging, a selection's menu, a search with keys, lists beside an editor, layers over the
   details: the lookup in `desktop.md`

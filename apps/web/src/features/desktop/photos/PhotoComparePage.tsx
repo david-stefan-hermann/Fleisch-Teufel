@@ -13,7 +13,7 @@ import { DeskGate } from '../data/deskData';
 import { PhotoWindow } from '../shared/PhotoWindow';
 import { LapseView } from './LapseView';
 import { PairView } from './PairView';
-import { NoPhotos, PoseChoice, usePhotoData, usePose } from './parts';
+import { NoPhotos, PhotoDrop, PoseChoice, usePhotoData, usePose } from './parts';
 import { ofPose, photosIn } from './series';
 import { photoPair, photoView } from './state';
 
@@ -43,6 +43,7 @@ export function PhotoComparePage() {
         </>
       }
     >
+      <PhotoDrop />
       <DeskGate>
         <Content />
       </DeskGate>

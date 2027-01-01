@@ -157,3 +157,58 @@ test('comparison and time lapse: two chosen photos, no ids in the address, narro
   await expect(page).toHaveURL((url) => url.pathname === '/progress/photos');
   await expect(page.getByRole('heading', { level: 1, name: 'Fotos' })).toBeVisible();
 });
+
+/** Files dragged in from outside: a real `DataTransfer` with `File` objects, fired on the page. */
+async function dragFiles(page: Page, count: number, extra: string[] = []) {
+  const files = await pictures(page, count);
+  return page.evaluateHandle(
+    ({ list, names }) => {
+      const data = new DataTransfer();
+      for (const f of list) {
+        const bytes = Uint8Array.from(atob(f.data), (c) => c.charCodeAt(0));
+        data.items.add(new File([bytes], f.name, { type: 'image/jpeg', lastModified: f.lastModified }));
+      }
+      for (const name of names) data.items.add(new File(['x'], name, { type: 'text/plain' }));
+      return data;
+    },
+    {
+      list: files.map((f) => ({
+        name: f.name,
+        data: f.buffer.toString('base64'),
+        lastModified: f.lastModified,
+      })),
+      names: extra,
+    },
+  );
+}
+
+test('photos dragged onto either photo page are uploaded, what is no image is refused', async ({ page }) => {
+  await deskAccount(page, 0);
+  const state = page.getByText('Fotos hier ablegen');
+
+  // Without any photo yet; the images of a mixed drop are taken.
+  await page.goto('/photos');
+  await expect(page.getByText('Noch keine Fotos')).toBeVisible();
+  let dataTransfer = await dragFiles(page, 2, ['notiz.txt']);
+  await page.dispatchEvent('main', 'dragenter', { dataTransfer });
+  await expect(state).toBeVisible();
+  await page.dispatchEvent('main', 'dragleave', { dataTransfer });
+  await expect(state).toHaveCount(0);
+  await page.dispatchEvent('main', 'dragenter', { dataTransfer });
+  await page.dispatchEvent('main', 'drop', { dataTransfer });
+  await expect(state).toHaveCount(0);
+  await expect(toast(page, 'Nur Bilder können hochgeladen werden')).toBeVisible();
+  // Two days: both are stored once the comparison has two to move between.
+  await expect(page.getByRole('slider', { name: 'Foto A' })).toHaveAttribute('aria-valuemax', '1');
+  await expect(page).toHaveURL(/\/photos$/);
+
+  // "Alle Fotos": beside the content, on the navigation, the page takes them too.
+  await page.goto('/progress/photos');
+  await expect(tiles(page)).toHaveCount(2);
+  dataTransfer = await dragFiles(page, 1);
+  await page.dispatchEvent('nav', 'dragenter', { dataTransfer });
+  await expect(state).toBeVisible();
+  await page.dispatchEvent('nav', 'drop', { dataTransfer });
+  await expect(tiles(page)).toHaveCount(3);
+  await expect(page.getByText('1 von 1 gesichert')).toBeVisible({ timeout: 30_000 });
+});

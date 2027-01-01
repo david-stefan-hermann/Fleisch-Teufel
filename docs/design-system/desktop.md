@@ -161,6 +161,13 @@ nothing is marked by holding, `scroller: document.scrollingElement` with `covere
 Ctrl makes a copy, `always`), `onAim` for a preview. Marks: `data-drag-source` on what goes, `data-drop` on
 the target, `data-insert="before" | "end"` at the place. Never an own drag picture or overlay.
 
+### Files dragged onto a page
+
+`FileDrop` (`FileDrop.tsx`): a page with one use for files takes them anywhere on the window; the drop state (primary
+tint and frame, `label` in the middle, three words, no explanation) shows only while files are over it. Nothing is
+taken while a dialog or window is open, and no dropped file opens in the browser. The page keeps its button for the
+same files: dragging is a second way, through the same function. Never `onDrop` or `dataTransfer` in a page.
+
 ### A calendar that rolls in a tile
 
 `CalendarRoll` (`CalendarRoll.tsx`): months (`MonthGrid`) or years (`YearGrid`) below each other, the head names the

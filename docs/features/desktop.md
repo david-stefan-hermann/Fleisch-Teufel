@@ -163,6 +163,10 @@ browser and its history (`state.ts`, `trailed`), "Darstellung", "Tempo" and the 
   all photos by day, newest first, thumbnails loaded as they come near. Upload (several files), the state of the
   upload ("N von M gesichert"), pose filter, size. Marking as everywhere; the card's ⋯ compares two, changes day and
   time, downloads, deletes (also Delete, once per press) and downloads the archive.
+- Both pages take image files dragged from the computer anywhere onto the window (`PhotoDrop` on `FileDrop`, also
+  without any photo yet), the same way as "Fotos hochladen" (`takeProgressPhotos`: same queue, dates, errors, and on
+  "Alle Fotos" the pose filter goes back to "Alle"). What is no image is refused in one toast, the images of the same
+  drop are taken. Nothing is taken while a dialog or window is open.
 - A click opens a photo in a window (`shared/PhotoWindow.tsx`, also on "Gewicht"): day and time, share, download,
   delete, and its pose, each change with "Rückgängig".
 - Photos are not blurred on a computer. A big image that cannot be loaded shows the thumbnail with "Nur Vorschau".

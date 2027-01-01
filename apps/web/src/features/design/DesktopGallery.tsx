@@ -16,6 +16,7 @@ import { DesktopPage, DesktopPageTools } from '@/components/desktop/DesktopPage'
 import { DetailBlock, DetailPanel } from '@/components/desktop/DetailPanel';
 import { dragRows, rowBelow } from '@/components/desktop/drag';
 import { FieldCheck } from '@/components/desktop/FieldCheck';
+import { FileDrop } from '@/components/desktop/FileDrop';
 import { FillCard } from '@/components/desktop/FillCard';
 import { PhotoArrows } from '@/components/desktop/PhotoArrows';
 import { PhotoPanes } from '@/components/desktop/PhotoPanes';
@@ -659,6 +660,7 @@ function PhotoDemo({ end }: { end: ISODate }) {
   const [size, setSize] = useState(100);
   const [index, setIndex] = useState(0);
   const [mark, setMark] = useState(addDays(end, -20));
+  const [dropping, setDropping] = useState(false);
   const days = [addDays(end, -40), addDays(end, -20), end];
   return (
     <>
@@ -668,6 +670,17 @@ function PhotoDemo({ end }: { end: ISODate }) {
             <p className="px-4 text-sm">Inhalt</p>
           </FillCard>
         </div>
+      </Block>
+      <Block name="FileDrop" use="Dateien vom Rechner auf eine Seite ziehen">
+        <Button variant="outline" aria-pressed={dropping} onClick={() => setDropping(!dropping)}>
+          Ablegen annehmen
+        </Button>
+        {dropping && (
+          <FileDrop
+            label="Dateien hier ablegen"
+            onFiles={(files) => notify.success(`${files.length} abgelegt`)}
+          />
+        )}
       </Block>
       <Block name="SizeSlider" use="Größe von Fotos">
         <SizeSlider value={size} min={40} max={300} fit={100} text={`${size} %`} onChange={setSize} />
