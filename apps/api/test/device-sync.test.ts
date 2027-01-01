@@ -2702,83 +2702,88 @@ describe('device ↔ server sync', () => {
         expect(await d.db.trainingPlans.get(id)).toMatchObject({ name: 'Plan', cycle: ['rest'] });
     });
 
-    it('any order of work, sync, broken connections and backups: the same everywhere, no value gone', async () => {
-      for (let run = 1; run <= RANDOM_RUNS; run++) {
-        let seed = run * 7919;
-        const rnd = () => (seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648) / 2_147_483_648;
-        const pick = <T>(list: readonly T[]) => list[Math.floor(rnd() * list.length)]!;
-        let broken: string | null = null;
-        const after = (path: string) => {
-          if (broken && path.startsWith(`/api/sync/${broken}`)) throw new TypeError('Failed to fetch');
-        };
-        const { a, b, row1, sessionId, row, session, setRow, setSession, settle } = await begun({ after });
-        const c = device('training-random-c', { as, after });
-        const devices = [a, b, c];
-        const entered = new Set<string>();
-        const replaced = new Set<string>();
-        /** A value the person at this device saw and wrote over. */
-        const over = (old?: SetCell) => {
-          for (const l of [old?.l, old?.open?.l]) if (l) replaced.add(l);
-        };
-        const steps: string[] = [];
-        for (let step = 0; step < 16; step++) {
-          const d = pick(devices);
-          const name = 'abc'[devices.indexOf(d)]!;
-          const what = rnd();
-          if (what < 0.35 || !(await row(d))) {
-            broken = rnd() < 0.3 ? pick(['push', 'pull']) : null;
-            steps.push(`${name} sync ${broken ?? ''}`);
-            await d.engine.sync().catch((e: unknown) => {
-              if (!broken) throw e;
-            });
-            broken = null;
-            continue;
+    // In parts, each with room for a busy machine (a round takes about a third of a second alone).
+    it.each([0, 1, 2])(
+      'any order of work, sync, broken connections and backups (part %i): the same everywhere, no value gone',
+      async (part) => {
+        for (let run = part + 1; run <= RANDOM_RUNS; run += 3) {
+          let seed = run * 7919;
+          const rnd = () => (seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648) / 2_147_483_648;
+          const pick = <T>(list: readonly T[]) => list[Math.floor(rnd() * list.length)]!;
+          let broken: string | null = null;
+          const after = (path: string) => {
+            if (broken && path.startsWith(`/api/sync/${broken}`)) throw new TypeError('Failed to fetch');
+          };
+          const { a, b, row1, sessionId, row, session, setRow, setSession, settle } = await begun({ after });
+          const c = device('training-random-c', { as, after });
+          const devices = [a, b, c];
+          const entered = new Set<string>();
+          const replaced = new Set<string>();
+          /** A value the person at this device saw and wrote over. */
+          const over = (old?: SetCell) => {
+            for (const l of [old?.l, old?.open?.l]) if (l) replaced.add(l);
+          };
+          const steps: string[] = [];
+          for (let step = 0; step < 16; step++) {
+            const d = pick(devices);
+            const name = 'abc'[devices.indexOf(d)]!;
+            const what = rnd();
+            if (what < 0.35 || !(await row(d))) {
+              broken = rnd() < 0.3 ? pick(['push', 'pull']) : null;
+              steps.push(`${name} sync ${broken ?? ''}`);
+              await d.engine.sync().catch((e: unknown) => {
+                if (!broken) throw e;
+              });
+              broken = null;
+              continue;
+            }
+            const old = await row(d);
+            const sets = old.by?.sets ?? old.sets;
+            const into = (next: SessionRow['sets']) =>
+              setRow(d, old.by ? { by: { ...old.by, sets: next } } : { sets: next });
+            if (what < 0.7) {
+              const key = pick(['1', '2', '3']);
+              const load = `v${run}-${step}`;
+              const done = rnd() < 0.7;
+              steps.push(`${name} set ${key} ${load} ${done ? 'done' : 'typed'}`);
+              entered.add(load);
+              over(sets[key]);
+              await into({ ...sets, [key]: done ? cell(load, '9') : typed(load, '9') });
+            } else if (what < 0.76) {
+              steps.push(`${name} finish`);
+              const left = ['1', '2', '3'].filter((k) => !sets[k]?.done);
+              const open = (s?: SetCell) => (s ? (s.open ?? (s.auto ? null : { l: s.l, r: s.r })) : null);
+              await into({ ...sets, ...Object.fromEntries(left.map((k) => [k, out(open(sets[k]))])) });
+              await setSession(d, { state: 'done', minutes: step, logged: true });
+            } else if (what < 0.82) {
+              steps.push(`${name} clock`);
+              await setSession(d, { log: clock(100, 1000 + step) });
+            } else if (what < 0.86) {
+              steps.push(`${name} session deleted or back`);
+              await setSession(d, { deleted: !(await session(d)).deleted });
+            } else if (what < 0.9) {
+              steps.push(`${name} skipped`);
+              await setRow(d, { skipped: !old.skipped });
+            } else if (what < 0.95) {
+              steps.push(`${name} swapped`);
+              for (const s of Object.values(sets)) over(s);
+              await setRow(d, { by: old.by ? null : swap(pick(['P', 'Q'])) });
+            } else {
+              const from = pick(devices);
+              steps.push(`${name} gets backup of ${'abc'[devices.indexOf(from)]}`);
+              await restoreBackup(d.db, await createBackup(from.db, 'test'));
+            }
           }
-          const old = await row(d);
-          const sets = old.by?.sets ?? old.sets;
-          const into = (next: SessionRow['sets']) =>
-            setRow(d, old.by ? { by: { ...old.by, sets: next } } : { sets: next });
-          if (what < 0.7) {
-            const key = pick(['1', '2', '3']);
-            const load = `v${run}-${step}`;
-            const done = rnd() < 0.7;
-            steps.push(`${name} set ${key} ${load} ${done ? 'done' : 'typed'}`);
-            entered.add(load);
-            over(sets[key]);
-            await into({ ...sets, [key]: done ? cell(load, '9') : typed(load, '9') });
-          } else if (what < 0.76) {
-            steps.push(`${name} finish`);
-            const left = ['1', '2', '3'].filter((k) => !sets[k]?.done);
-            const open = (s?: SetCell) => (s ? (s.open ?? (s.auto ? null : { l: s.l, r: s.r })) : null);
-            await into({ ...sets, ...Object.fromEntries(left.map((k) => [k, out(open(sets[k]))])) });
-            await setSession(d, { state: 'done', minutes: step, logged: true });
-          } else if (what < 0.82) {
-            steps.push(`${name} clock`);
-            await setSession(d, { log: clock(100, 1000 + step) });
-          } else if (what < 0.86) {
-            steps.push(`${name} session deleted or back`);
-            await setSession(d, { deleted: !(await session(d)).deleted });
-          } else if (what < 0.9) {
-            steps.push(`${name} skipped`);
-            await setRow(d, { skipped: !old.skipped });
-          } else if (what < 0.95) {
-            steps.push(`${name} swapped`);
-            for (const s of Object.values(sets)) over(s);
-            await setRow(d, { by: old.by ? null : swap(pick(['P', 'Q'])) });
-          } else {
-            const from = pick(devices);
-            steps.push(`${name} gets backup of ${'abc'[devices.indexOf(from)]}`);
-            await restoreBackup(d.db, await createBackup(from.db, 'test'));
-          }
+          const info = `run ${run}: ${steps.join(', ')}`;
+          const end = await settle(...devices);
+          expect(end.session.id, info).toBe(sessionId);
+          expect(end.row.id, info).toBe(row1.id);
+          const kept = JSON.stringify([shownSets(end.row), end.changes]);
+          for (const load of entered) if (!replaced.has(load)) expect(kept, info).toContain(`"${load}"`);
         }
-        const info = `run ${run}: ${steps.join(', ')}`;
-        const end = await settle(...devices);
-        expect(end.session.id, info).toBe(sessionId);
-        expect(end.row.id, info).toBe(row1.id);
-        const kept = JSON.stringify([shownSets(end.row), end.changes]);
-        for (const load of entered) if (!replaced.has(load)) expect(kept, info).toContain(`"${load}"`);
-      }
-    });
+      },
+      90_000,
+    );
   });
 
   /** With the functions of the pages (`db/trainingPlan.ts`), where more than one table takes part. The plan is invented. */

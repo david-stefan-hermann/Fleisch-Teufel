@@ -385,7 +385,7 @@ export function SheetTable({
       {replacing && (
         <ExerciseNameDialog
           title={`„${replacing.name}“ ersetzen`}
-          confirmLabel="Ersetzen"
+          replaces={replacing.exercise}
           onClose={() => setReplacing(null)}
           onPick={({ name, clip }) => {
             const e = replacing.exercise!;
@@ -438,7 +438,6 @@ export function SheetTable({
       {adding && (
         <ExerciseNameDialog
           title="Übung nur heute"
-          confirmLabel="Hinzufügen"
           onClose={() => setAdding(false)}
           onPick={({ name }) =>
             write(

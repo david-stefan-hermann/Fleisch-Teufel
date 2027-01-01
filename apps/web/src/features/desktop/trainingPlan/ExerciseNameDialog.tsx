@@ -1,21 +1,22 @@
 /** Asks for the exercise to do instead of one, or to add for today: the search with 3D. */
+import type { PlanExercise } from '@ft/shared';
 import { ExercisePick } from './ExercisePick';
 import { usePlanContext } from './planContext';
 import { fromPlan } from './suggestions';
 
 export function ExerciseNameDialog({
   title,
+  replaces,
   onPick,
   onClose,
 }: {
   title: string;
-  confirmLabel: string;
+  /** The exercise of the plan that is replaced: its alternative comes first, itself not at all. */
+  replaces?: PlanExercise;
   onPick: (picked: { name: string; clip: string | null }) => Promise<void> | void;
   onClose: () => void;
 }) {
   const plan = usePlanContext()?.plan;
-  // The exercise that is replaced, by the title the sheet gives.
-  const replaced = plan?.units.flatMap((u) => u.exercises).find((e) => title === `„${e.name}“ ersetzen`);
   const take = (picked: { name: string; clip: string | null }) => {
     void onPick(picked);
     onClose();
@@ -26,7 +27,7 @@ export function ExerciseNameDialog({
       suggestions={(query, catalog) =>
         fromPlan(
           plan,
-          { without: replaced?.name, alternative: replaced?.alt },
+          { without: replaces?.name, alternative: replaces?.alt },
           query,
           catalog,
           ({ name, clip }) => take({ name, clip }),
