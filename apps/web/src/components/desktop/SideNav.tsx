@@ -81,6 +81,7 @@ export function SideNavItem({
   icon: Icon,
   narrow,
   active,
+  end,
 }: {
   to: LinkProps['to'];
   search?: LinkProps['search'];
@@ -89,6 +90,8 @@ export function SideNavItem({
   narrow: boolean;
   /** The page that shows belongs to this entry. */
   active: boolean;
+  /** A short text that runs along (a timer), narrow under the icon. */
+  end?: ReactNode;
 }) {
   const router = useRouter();
   function again(e: MouseEvent) {
@@ -113,12 +116,23 @@ export function SideNavItem({
       onClick={again}
       className={cn(
         rowClass,
-        'h-11 min-h-0 rounded-md py-0 text-sm font-medium text-muted-foreground hover:text-foreground data-active:bg-accent data-active:text-primary',
+        'relative h-11 min-h-0 rounded-md py-0 text-sm font-medium text-muted-foreground hover:text-foreground data-active:bg-accent data-active:text-primary',
         narrow ? 'justify-center px-0' : 'px-3',
       )}
     >
       <Icon className="size-5 shrink-0" aria-hidden />
       {!narrow && <span className="truncate">{title}</span>}
+      {end != null && end !== false && (
+        <span
+          data-nav-end=""
+          className={cn(
+            'tabular text-xs font-semibold text-primary',
+            narrow ? 'absolute inset-x-0 bottom-0 text-center text-micro leading-3' : 'ml-auto',
+          )}
+        >
+          {end}
+        </span>
+      )}
     </Link>
   );
 }

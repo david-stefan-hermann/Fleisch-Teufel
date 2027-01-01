@@ -1,4 +1,4 @@
-import { addDays, startOfWeek, type ISODate } from '@ft/shared';
+import { addDays, startOfWeek, type ISODate, type StripMark } from '@ft/shared';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { DateField } from '@/components/DateField';
 import { MonthGrid, MonthWeekdays } from '@/components/MonthGrid';
@@ -8,6 +8,16 @@ import { addMonths, monthOf } from '@/lib/calendar';
 import { today as appToday } from '@/lib/day';
 import { fmtDate, fmtMonth } from '@/lib/format';
 import { cn } from '@/lib/utils';
+
+const NO_MARK: StripMark = {
+  food: false,
+  training: false,
+  verdict: null,
+  level: null,
+  eatenKcal: 0,
+  budgetKcal: 0,
+  trainingKcal: 0,
+};
 
 export type DateKind = 'day' | 'week' | 'range';
 export interface Span {
@@ -28,6 +38,7 @@ export function DateMenu({
   max,
   onApply,
   today = appToday(),
+  marked,
 }: {
   kind: DateKind;
   value: Span;
@@ -35,8 +46,11 @@ export function DateMenu({
   max: ISODate;
   onApply: (span: Span) => void;
   today?: ISODate;
+  /** Days that hold a training, marked with a dot. */
+  marked?: readonly ISODate[];
 }) {
   const range = kind === 'range';
+  const marks = marked && new Map<ISODate, StripMark>(marked.map((d) => [d, { ...NO_MARK, training: true }]));
   const [typed, setTyped] = useState<Span>({ from: value.from, to: value.to });
   /** The start is chosen, the end not yet. */
   const [start, setStart] = useState<ISODate | null>(null);
@@ -174,7 +188,7 @@ export function DateMenu({
             <MonthWeekdays className="mb-1 text-muted-foreground" />
             <MonthGrid
               month={m}
-              marks={undefined}
+              marks={marks}
               selected={null}
               today={today}
               variant="dots"
