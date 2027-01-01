@@ -234,6 +234,15 @@ fixed area on the right (`panelStays`). Never a third form.
 `RowBox` (`rows` times `--row-h`; `fill` takes the rest of the card and scrolls inside). A photo in a tile stands in a
 `PhotoStage`.
 
+### An exercise in 3D
+
+- An exercise as a moving 3D figure (muscles, common mistakes): `Exercise3D`
+
+`Exercise3D` with `clip` and the `entry` of the collection (`useCatalog`, `lib/exerciseCatalog.ts`): `full` (a fixed
+height, with play, half speed, body, muscles and common mistakes) or `mini` (the picture only). It loads the player
+and the files itself, only once there is a clip. Without them or without WebGL it stays an empty place with no
+message; where `useCatalog` gives `null`, leave it out. Never an own canvas, never the player outside this block.
+
 ### The screen of a phone page in a window
 
 `PhoneScreen` (`PhoneScreen.tsx`): the box a page of the phone app stands on inside `PhoneWindow`, as high as its

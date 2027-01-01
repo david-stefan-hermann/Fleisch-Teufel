@@ -24,7 +24,10 @@ import { syncRoutes } from './routes/sync.js';
 import { createShoppingAccess } from './shopping/access.js';
 import type { AppEnv, Deps } from './types.js';
 
-export function createApp(deps: Deps, opts: { webDist?: string } = {}) {
+/** The 3D exercise data this build serves; also in the web app, the Dockerfile and the workflows (tested). */
+export const EXERCISE_3D_VERSION = '81c9cb3';
+
+export function createApp(deps: Deps, opts: { webDist?: string; exercise3dDir?: string } = {}) {
   const app = new Hono<AppEnv>();
 
   app.onError((err, c) => {
@@ -135,6 +138,22 @@ export function createApp(deps: Deps, opts: { webDist?: string } = {}) {
   app.all('/api/*', (c) => c.json({ error: 'not_found' }, 404));
   // MCP clients look here for a sign-in this server does not have; the page of the app would confuse them.
   app.all('/.well-known/*', (c) => c.json({ error: 'not_found' }, 404));
+
+  // The 3D exercise files (their own image layer). The version is part of the path, so a file never changes.
+  const exercise3d = opts.exercise3dDir;
+  if (exercise3d && existsSync(exercise3d)) {
+    const prefix = `/exercise-3d/${EXERCISE_3D_VERSION}`;
+    app.use(
+      `${prefix}/*`,
+      serveStatic({
+        root: exercise3d,
+        rewriteRequestPath: (path) => path.slice(prefix.length),
+        onFound: (_path, c) => c.header('Cache-Control', 'public, max-age=31536000, immutable'),
+      }),
+    );
+  }
+  // A missing file is a 404, never the page of the app.
+  app.all('/exercise-3d/*', (c) => c.json({ error: 'not_found' }, 404));
 
   const dist = opts.webDist;
   if (dist && existsSync(join(dist, 'index.html'))) {

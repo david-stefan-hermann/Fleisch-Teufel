@@ -57,6 +57,11 @@ jobs:
           curl -sf localhost:3000/health
           curl -sf localhost:3000/ | grep -q Fleisch-Teufel
           curl -sf localhost:3000/api/info
+          # The 3D exercise data is in the image and cached for a year.
+          for file in /exercise-3d/81c9cb3/catalog.json /exercise-3d/81c9cb3/clips/bodyweight-squat-male.bin; do
+            curl -sf -o /dev/null -D headers.txt "localhost:3000$file"
+            grep -qi '^cache-control:.*immutable' headers.txt
+          done
           # The bundled password reset script starts and reaches the database (it finds no such account).
           docker exec app node reset-password.js smoke-test@example.invalid 2>&1 | tee reset.log || true
           grep -q 'no account with e-mail smoke-test@example.invalid' reset.log
