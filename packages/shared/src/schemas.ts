@@ -404,6 +404,22 @@ export const exerciseEntrySchema = z.object({
    */
   steps: z.number().int().min(0).max(200_000).nullable().default(null),
   distanceM: z.number().min(0).max(300_000).nullable().default(null),
+  /**
+   * Only on the entry of a training session (`te:…`): what the session said when the entry was written, so a change or a
+   * deletion made in the diary can be told from it (`trainingEntry.ts`, which alone writes it). `details`, `at`: the rest of
+   * what a person can change there and when that was. `version`: the `updatedAt` this was written with; a later one is a write
+   * of an older app version, which carries the field along unchanged.
+   */
+  fromPlan: z
+    .object({
+      minutes: z.number().int().min(0).max(1440),
+      date: isoDateSchema,
+      deleted: z.boolean(),
+      details: z.string().max(16),
+      at: z.number().int().nonnegative(),
+      version: z.number().int().nonnegative(),
+    })
+    .nullish(),
   /** Removed from the trash for good on some device (epoch ms); the tombstone stays for the sync. Null = shown in the trash. */
   purgedAt: z.number().int().nonnegative().nullable().default(null),
 });
@@ -647,6 +663,201 @@ export const shoppingPhotoSchema = z.object({
 });
 export type ShoppingPhoto = z.infer<typeof shoppingPhotoSchema>;
 
+// ---------------------------------------------------------------- training plan
+
+/** Ids of units and exercises: short, so that everything composed of them fits `idSchema` (`trainingRowId`). */
+export const shortIdSchema = z.string().regex(/^[a-z0-9]{10}$/, 'invalid id');
+/** The entry of `trainingPlans.cycle` for a day without training. */
+export const CYCLE_REST = 'rest';
+export const MAX_PLAN_UNITS = 14;
+export const MAX_PLAN_EXERCISES = 40;
+export const MAX_CYCLE = 21;
+export const MAX_WARMUP_SETS = 5;
+export const MAX_SETS = 12;
+export const MAX_CLOCK_EVENTS = 200;
+/** Most devices a record remembers, and most changes an older app version made in the diary (`trainingMerge.ts`). */
+export const MAX_SEEN_DEVICES = 20;
+export const MAX_SEEN_EDITS = 10;
+
+const reps = z.number().int().min(0).max(999);
+const exerciseName = z.string().trim().min(1).max(80);
+/** A 3D exercise. Null: suggested by the name; `''`: none, chosen by the person. */
+const clip = z.string().max(80).nullable().default(null);
+
+export const planExerciseSchema = z.object({
+  id: shortIdSchema,
+  name: exerciseName,
+  warmup: z.number().int().min(0).max(MAX_WARMUP_SETS),
+  sets: z.number().int().min(1).max(MAX_SETS),
+  from: reps,
+  to: reps,
+  /** `from` and `to` are seconds, not repetitions. */
+  seconds: z.boolean(),
+  perSide: z.boolean(),
+  load: z.enum(['kg', 'band', 'body']),
+  /** A superset with the next exercise. */
+  superset: z.boolean(),
+  alt: z.object({ name: exerciseName, from: reps, to: reps, clip }).nullable().default(null),
+  note: z.string().max(500),
+  clip,
+});
+export type PlanExercise = z.infer<typeof planExerciseSchema>;
+
+export const planUnitSchema = z.object({
+  id: shortIdSchema,
+  /** "A1" */
+  code: z.string().trim().min(1).max(12),
+  name: z.string().trim().max(60),
+  exercises: z.array(planExerciseSchema).max(MAX_PLAN_EXERCISES),
+});
+export type PlanUnit = z.infer<typeof planUnitSchema>;
+
+/** A training plan with its units and their order. Plain last write wins: it holds no value of a training. */
+export const trainingPlanSchema = z.object({
+  ...base,
+  name: z.string().trim().min(1).max(80),
+  units: z.array(planUnitSchema).max(MAX_PLAN_UNITS),
+  /** Ids of units and `CYCLE_REST`. */
+  cycle: z.array(z.union([shortIdSchema, z.literal(CYCLE_REST)])).max(MAX_CYCLE),
+  purgedAt: z.number().int().nonnegative().nullable().default(null),
+});
+export type TrainingPlan = z.infer<typeof trainingPlanSchema>;
+
+/**
+ * What a session and a row know of the devices that wrote them, set by `stampTraining` only (`trainingMerge.ts`):
+ * `seen` the last write of every device this version builds on, `marks` which write each part of the record comes
+ * from (`<device>:<time in base 36>`; `*` stands for every part without a mark of its own). A change an older app version
+ * made in the diary has an id of its own, `_` and 7 characters (`trainingEntry.ts`).
+ */
+const tracked = {
+  seen: z
+    .record(z.string().regex(/^[a-z0-9_][a-z0-9]{7}$/), z.number().int().nonnegative())
+    .refine((m) => Object.keys(m).length <= MAX_SEEN_DEVICES + MAX_SEEN_EDITS, 'too many devices')
+    .nullable()
+    .default(null),
+  marks: z
+    .record(z.string().min(1).max(16), z.string().regex(/^[a-z0-9_][a-z0-9]{7}:[0-9a-z]{1,11}$/))
+    .refine((m) => Object.keys(m).length <= 100, 'too many marks')
+    .nullable()
+    .default(null),
+};
+
+export const clockEventSchema = z.object({
+  t: z.number().int().nonnegative(),
+  kind: z.enum(['start', 'pause', 'resume', 'end']),
+});
+export type ClockEvent = z.infer<typeof clockEventSchema>;
+
+/** `ts:<unit>:<date it began>:<n>`; the date of the session may change later, its id never does. */
+const sessionIdSchema = idSchema.regex(/^ts:[a-z0-9]{10}:\d{4}-\d{2}-\d{2}:\d{1,2}$/, 'invalid session id');
+
+/** One training day of a unit, open or done. Its sets are in `trainingRows`. */
+export const trainingSessionSchema = z.object({
+  ...base,
+  id: sessionIdSchema,
+  planId: idSchema,
+  unitId: shortIdSchema,
+  /** "A1 Oberkörper" when it was finished: readable also after the unit is gone. */
+  unitName: z.string().trim().max(80).nullable().default(null),
+  date: isoDateSchema,
+  state: z.enum(['open', 'done']),
+  /** The clock (`trainingClock.ts`); null: never ran. */
+  log: z.array(clockEventSchema).max(MAX_CLOCK_EVENTS).nullable().default(null),
+  /** Duration that is not in `log`, may be negative (a duration typed below it). */
+  baseMs: z.number().int().min(-86_400_000).max(86_400_000).nullable().default(null),
+  /** Duration of a finished session; one changed in the diary is taken in (`effectiveSession`). */
+  minutes: z.number().int().min(0).max(1440).nullable().default(null),
+  /** Belongs into the diary. False: deleted there. Null: never was (taken over from elsewhere). */
+  logged: z.boolean().nullable().default(null),
+  ...tracked,
+  purgedAt: z.number().int().nonnegative().nullable().default(null),
+});
+export type TrainingSession = z.infer<typeof trainingSessionSchema>;
+
+const cellText = z.string().max(40).nullable().default(null);
+/** One set: load and repetitions as typed. Null: not touched, shows what was done last time. */
+export const setCellSchema = z.object({
+  l: cellText,
+  r: cellText,
+  done: z.boolean(),
+  /** When it was ticked (epoch ms). */
+  at: z.number().int().nonnegative().nullable().default(null),
+  /** What was typed but not ticked when the session was finished: "Weiter trainieren" brings it back. */
+  open: z.object({ l: cellText, r: cellText }).nullable().default(null),
+  /** Filled in by finishing, not by a person: gives way to everything a person entered elsewhere. */
+  auto: z.boolean().default(false),
+});
+export type SetCell = z.infer<typeof setCellSchema>;
+
+const setCellsSchema = z
+  .record(z.string().regex(/^(W[1-5]|[1-9]|1\d|2[0-4])$/), setCellSchema)
+  .refine((m) => Object.keys(m).length <= 29, 'too many sets');
+export type SetCells = z.infer<typeof setCellsSchema>;
+
+const rowContent = {
+  /** The name back then: finds the values also after the exercise was renamed, moved or removed. */
+  name: exerciseName,
+  position: z.number().finite(),
+  /** Only added on this day; its number of sets is `added`. */
+  extra: z.boolean(),
+  target: z.object({ from: reps, to: reps, seconds: z.boolean() }).nullable().default(null),
+  /** Working sets more or less than in the plan. */
+  added: z.number().int().min(-MAX_SETS).max(MAX_SETS).nullable().default(null),
+  /** Left out by the person. A row with an `x` in every set counts as left out, too (`isLeftOut`). */
+  skipped: z.boolean(),
+  /** Done instead, with sets of its own; those of the exercise stay in `sets`. */
+  by: z
+    .object({ name: exerciseName, clip, from: reps, to: reps, seconds: z.boolean(), sets: setCellsSchema })
+    .nullable()
+    .default(null),
+  /** Keys `W1` to `W5` and `1` to `24`. */
+  sets: setCellsSchema,
+};
+export const rowContentSchema = z.object(rowContent);
+export type RowContent = z.infer<typeof rowContentSchema>;
+
+/** One exercise of one session with all its sets (`trainingRowId`). */
+export const trainingRowSchema = z.object({
+  ...base,
+  sessionId: sessionIdSchema,
+  exerciseId: shortIdSchema,
+  ...rowContent,
+  ...tracked,
+});
+export type SessionRow = z.infer<typeof trainingRowSchema>;
+
+/** The row of an exercise in a session: fixed, so two devices meet in one record. */
+export const trainingRowId = (sessionId: string, exerciseId: string): string =>
+  `tr:${sessionId.replace(/^ts:/, '')}:${exerciseId}`;
+
+const changeContent = z
+  .record(z.string(), z.unknown())
+  .refine((v) => JSON.stringify(v).length <= 30_000, 'too long')
+  .nullable()
+  .default(null);
+
+/**
+ * A value of a session that was replaced: by the person in a finished one, or (`lost`) by another device. Written
+ * once, then only deleted. `before` and `after` by `kind`: a `SetCell`, a `RowContent`, `{ date }` or
+ * `{ log, baseMs, minutes }`; null: there was nothing.
+ */
+export const trainingChangeSchema = z.object({
+  ...base,
+  sessionId: sessionIdSchema,
+  kind: z.enum(['value', 'row', 'date', 'time']),
+  /** `row:<exercise>/<set>`, `row:<exercise>/by/<set>`, `row:<exercise>`, `date`, `time`. */
+  place: z.string().min(1).max(64),
+  /** "Rudern, Satz 2" */
+  label: z.string().trim().min(1).max(120),
+  before: changeContent,
+  after: changeContent,
+  at: z.number().int().nonnegative(),
+  /** Written by the sync (`mergeTraining`): two devices had changed the same place without knowing of each other. */
+  lost: z.boolean().nullable().default(null),
+  purgedAt: z.number().int().nonnegative().nullable().default(null),
+});
+export type TrainingChange = z.infer<typeof trainingChangeSchema>;
+
 /** Registry of everything that syncs. Keys are the table names on the wire and in Dexie. */
 export const SYNC_SCHEMAS = {
   settings: settingsSchema,
@@ -664,6 +875,10 @@ export const SYNC_SCHEMAS = {
   progressPhotos: progressPhotoSchema,
   pins: pinSchema,
   planEntries: planEntrySchema,
+  trainingPlans: trainingPlanSchema,
+  trainingSessions: trainingSessionSchema,
+  trainingRows: trainingRowSchema,
+  trainingChanges: trainingChangeSchema,
   // Parents first: a JSON backup is restored in this order.
   shoppingLists: shoppingListSchema,
   shoppingGroups: shoppingGroupSchema,
@@ -1044,6 +1259,8 @@ export function requiredId(table: SyncTable, record: Record<string, unknown>): s
       return `p:${String(record.kind)}:${String(record.ref)}`;
     case 'shoppingChecks':
       return shoppingCheckId(String(record.itemId));
+    case 'trainingRows':
+      return trainingRowId(String(record.sessionId), String(record.exerciseId));
     default:
       return null;
   }

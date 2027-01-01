@@ -24,6 +24,7 @@ import {
   groupPicture,
   ownPhotoIds,
   photoIdsOf,
+  stableStringify,
 } from '@ft/shared';
 import type { AiItem } from './aiDraft';
 import type { Change, UserDb } from './dexie';
@@ -229,7 +230,16 @@ export async function saveExercise(
   { group: _group, groupName: _name, photoIds: _photos, ...data }: TrainingToLog & { date: ISODate },
   existing: ExerciseEntry | null,
 ): Promise<void> {
-  if (existing)
+  if (existing?.fromPlan) {
+    // The entry of a training session follows it, also while this form is open: only what was changed here is written.
+    const changed = Object.entries(data).filter(
+      ([key, value]) =>
+        key !== 'date' &&
+        value !== undefined &&
+        stableStringify(value) !== stableStringify(existing[key as keyof ExerciseEntry] ?? null),
+    );
+    await patchRecord(db, 'exerciseEntries', existing.id, Object.fromEntries(changed));
+  } else if (existing)
     await saveRecord(db, 'exerciseEntries', {
       ...existing,
       ...data,

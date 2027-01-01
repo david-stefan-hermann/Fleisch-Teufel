@@ -1,4 +1,4 @@
-import { Fragment, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { Fragment, useCallback, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { IconSearch, type IconType } from '@/components/icons';
 import { MarqueeText } from '@/components/MarqueeText';
 import { Input } from '@/components/ui/input';
@@ -27,6 +27,8 @@ export function PickList({
   items,
   empty,
   className,
+  initial,
+  onActive,
 }: {
   label: string;
   placeholder: string;
@@ -35,16 +37,30 @@ export function PickList({
   items: readonly PickItem[];
   empty: string;
   className?: string;
+  /** The key that is chosen before anything is typed or pressed, and shown. */
+  initial?: string;
+  /** What the keys or the pointer chose: for a preview beside the list. */
+  onActive?: (key: string) => void;
 }) {
   const id = useId();
   const list = useRef<HTMLDivElement>(null);
-  const [state, setState] = useState({ query, at: 0 });
+  const [state, setState] = useState<{ query: string; at: number | null }>({ query, at: null });
   // A new search begins at its first match again.
-  if (state.query !== query) setState({ query, at: 0 });
-  const at = Math.min(state.at, Math.max(0, items.length - 1));
+  if (state.query !== query) setState({ query, at: null });
+  const start = query ? -1 : items.findIndex((i) => i.key === initial);
+  const at = Math.min(state.at ?? Math.max(0, start), Math.max(0, items.length - 1));
+  // The list begins at the choice it was opened with.
+  const reveal = useCallback((el: HTMLDivElement | null) => {
+    if (el) requestAnimationFrame(() => el.scrollIntoView({ block: 'center' }));
+  }, []);
+  const choose = (next: number) => {
+    setState({ query, at: next });
+    const key = items[next]?.key;
+    if (key !== undefined) onActive?.(key);
+  };
   const move = (to: number) => {
     const next = (to + items.length) % Math.max(1, items.length);
-    setState({ query, at: next });
+    choose(next);
     list.current?.querySelector(`[data-index="${next}"]`)?.scrollIntoView({ block: 'nearest' });
   };
   const onKey = (e: KeyboardEvent) => {
@@ -97,11 +113,12 @@ export function PickList({
               role="option"
               data-index={i}
               aria-selected={i === at}
-              onPointerMove={() => i !== at && setState({ query, at: i })}
+              ref={i === start ? reveal : undefined}
+              onPointerMove={() => i !== at && choose(i)}
               onPointerDown={(e) => e.preventDefault()}
               onClick={item.onPick}
               className={cn(
-                'flex min-h-11 cursor-pointer items-center gap-3 rounded-md px-3 py-1.5 text-sm',
+                'flex min-h-11 cursor-pointer [contain-intrinsic-size:auto_44px] [content-visibility:auto] items-center gap-3 rounded-md px-3 py-1.5 text-sm',
                 i === at && 'bg-accent',
               )}
             >

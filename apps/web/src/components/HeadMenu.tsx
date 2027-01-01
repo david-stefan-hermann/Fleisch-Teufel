@@ -167,14 +167,19 @@ export function HeadMenu({
   group,
   size = 'card',
   working = false,
+  open: held,
+  onOpenChange,
 }: {
   /** The trigger's name: „Aktionen für <Ding>“. */
   label: string;
   items: (HeadMenuItem | false | null | undefined)[];
   /** A labelled group above the items (the clipboard). */
   group?: HeadMenuGroup | null;
-  /** 20 px glyph in a card head, 24 px in a page head. */
-  size?: 'card' | 'page';
+  /** 20 px glyph in a card head, 24 px in a page head; `row`: a 28 px target beside a line of a table. */
+  size?: 'card' | 'page' | 'row';
+  /** Held by the caller, to open the menu for a right click elsewhere. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
   /**
    * An item started something long that the page goes on without (sorting with the AI): the ⋯ is the spinner until it
    * is done. The menu still opens; the item itself says that it runs (`disabled`, `note`).
@@ -184,7 +189,12 @@ export function HeadMenu({
   const { busy, run } = useSubmitting();
   const [openDialog, setOpenDialog] = useState<string | null>(null);
   // Controlled, so a link item closes it at once (the link's own click keeps Radix from doing so).
-  const [open, setOpen] = useState(false);
+  const [own, setOwn] = useState(false);
+  const open = held ?? own;
+  const setOpen = (next: boolean) => {
+    setOwn(next);
+    onOpenChange?.(next);
+  };
   const toField = useRef(false);
   const main = orderHeadItems(items);
   const grouped = group ? orderHeadItems(group.items) : [];
@@ -268,12 +278,18 @@ export function HeadMenu({
     <>
       <DropdownMenu open={open} onOpenChange={setOpen}>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="icon" aria-label={label} aria-busy={working || undefined}>
+          <Button
+            variant="ghost"
+            size={size === 'row' ? 'icon-sm' : 'icon'}
+            className={size === 'row' ? '-my-0.5 size-7 shrink-0' : undefined}
+            aria-label={label}
+            aria-busy={working || undefined}
+          >
             {working ? (
-              <Spinner size={size === 'card' ? 5 : 6} />
+              <Spinner size={size === 'page' ? 6 : 5} />
             ) : (
               <IconMore
-                className={size === 'card' ? 'size-5 text-muted-foreground' : 'text-muted-foreground'}
+                className={size === 'page' ? 'text-muted-foreground' : 'size-5 text-muted-foreground'}
                 aria-hidden
               />
             )}

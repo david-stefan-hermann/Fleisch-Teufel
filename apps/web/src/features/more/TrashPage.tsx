@@ -22,6 +22,7 @@ import { Page, Section, SectionTextAction } from '@/components/Page';
 import { Button } from '@/components/ui/button';
 import {
   purgeRecords,
+  TRAINING_TABLE,
   trashedFoods,
   trashedMeals,
   trashedProgressPhotos,
@@ -36,6 +37,7 @@ import { readShoppingCounts } from '@/db/shopping';
 import { restoreRecord, type TrashTable } from '@/db/write';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { useToday } from '@/hooks/data';
+import { useTrashedTraining } from '@/hooks/trainingPlan';
 import {
   fmt0,
   fmt2,
@@ -50,6 +52,8 @@ import { ProgressImage } from '@/features/progress/photos/ProgressImage';
 import { revealItem } from '@/features/progress/photos/parts';
 import { useRevealed } from '@/features/progress/photos/reveal';
 import { matchesTrash } from './trashSearch';
+import { TrainingTrashSection } from './TrainingTrashSection';
+import { trainingRowText } from './trainingTrash';
 import { SearchField } from '@/components/SearchField';
 
 /** Rows shown per section; older tombstones stay in the database (and are purged with the section). */
@@ -99,6 +103,7 @@ export function TrashPage() {
   const allSteps = useLiveQuery(() => trashedSteps(db), [db]);
   const allPhotos = useLiveQuery(() => trashedProgressPhotos(db), [db]);
   const allLists = useLiveQuery(() => trashedShoppingLists(db), [db]);
+  const allTraining = useTrashedTraining();
   const listCounts = useLiveQuery(() => readShoppingCounts(db), [db]);
   const revealed = useRevealed();
   const today = useToday();
@@ -130,7 +135,16 @@ export function TrashPage() {
     ]),
   );
   const lists = allLists?.filter((l) => matchesTrash(query, [shoppingListName(l)]));
+  const training = allTraining?.filter((item) => {
+    const { title, detail } = trainingRowText(item);
+    return matchesTrash(query, [title, detail, item.planName ?? '']);
+  });
+  // A plan that still holds finished trainings stays: without it they could not be reached.
+  const purgeableTraining = (training ?? []).flatMap((i): TrashItem[] =>
+    i.kind === 'plan' && !i.purgeable ? [] : [{ table: TRAINING_TABLE[i.kind], id: i.id }],
+  );
   const visible = [
+    ...purgeableTraining,
     ...itemsOf('weightEntries', weights),
     ...itemsOf('exerciseEntries', steps),
     ...itemsOf('customFoods', foods),
@@ -224,6 +238,19 @@ export function TrashPage() {
         </Button>
       }
     >
+      {/* Only with something in it, as "Schritte". */}
+      {allTraining && allTraining.length > 0 && (
+        <TrainingTrashSection
+          items={training ?? []}
+          searching={searching}
+          limit={LIMIT}
+          busy={busy}
+          active={active}
+          run={run}
+          onPurge={() => askPurge(purgeableTraining)}
+        />
+      )}
+
       <Section title="Gewicht" action={purgeSection('weightEntries', weights, 'Gewicht')}>
         {weights && (
           <ItemList empty={empty('Keine gelöschten Gewichtseinträge')}>

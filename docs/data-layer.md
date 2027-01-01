@@ -33,8 +33,14 @@ deterministic id and add it to `requiredId()` so offline devices converge.
   Never `db.<table>.put()` a synced record directly: it would never upload.
 - A weight is written only through `db/weights.ts` (`writeWeight`), never `saveRecord` or
   `patchRecord` with a new `kg`: they keep the replaced value in `history` (`docs/sync.md`, "Frühere Werte eines Gewichts").
-  Beside the look in the settings it is the one table whose losing version hands something to the winner (`absorbWeight` in `push`, `takeWeight` in the pull,
-  `importRecord`).
+  Its losing version hands something to the winner (`absorbWeight` in `push`, `takeWeight` in the pull, `importRecord`), like
+  the look in the settings and the trainings below.
+- Two versions of a training session or one of its rows are never replaced but merged (`mergeTraining`; `docs/sync.md`,
+  "Trainingsplan"), and what gives way becomes a `trainingChanges` record with `lost`. That works only because `writeRecord`
+  stamps every write of these two tables with `UserDb.device`: never `put` one of them past it, never set `seen` or `marks`
+  yourself (pass them on or give `null`). A transaction that takes in foreign records (`importRecord`, the pull) spans
+  `takenTables(db, tables)`. `undoChange` and `replaces` leave the stamps out of the comparison.
+- `kv` always holds `sync.device`; a test that wants it empty leaves that key out.
 - The look of the app (`settings.look`) is written only by `lib/lookSync.ts` through `saveLook` (`db/settings.ts`), never by
   `saveSettings`: choices are merged one by one with their time (`docs/sync.md`, "Aussehen der App"), so `push`, the pull
   (`takeSettings`) and `importRecord` hand the later ones of the losing version to the winner. `useSettings` leaves it out:
@@ -73,7 +79,7 @@ deterministic id and add it to `requiredId()` so offline devices converge.
   `visitSlot(id, visit)`. Nothing leads back to the draft of an ended visit; `pruneVisitDrafts` removes it a day
   later, never the one of the page that is open. It is never counted as unsaved work of the device (`db/localOnly.ts`).
 - The trash shows tombstones of `PURGEABLE_TABLES` (`weightEntries`, `meals`, `exerciseTemplates`,
-  `exerciseEntries` for steps, `progressPhotos`, `shoppingLists`) with `deleted && !purgedAt`. "Endgültig löschen" never removes a tombstone:
+  `exerciseEntries` for steps, `progressPhotos`, `shoppingLists`, `trainingPlans`, `trainingSessions`) with `deleted && !purgedAt`. "Endgültig löschen" never removes a tombstone:
   `purgeRecords` sets the synced `purgedAt` (a normal write). `writeRecord` clears `purgedAt` whenever a
   record of those tables is written alive (restore, a new weight on the same day), so a later delete puts
   it back into the trash. New records of those tables need no `purgedAt` in `saveRecord` (it defaults to null).
@@ -86,6 +92,30 @@ deterministic id and add it to `requiredId()` so offline devices converge.
   back with it. Only `purgeRecords` deletes them, in the same transaction.
 - The week plan is written only in `db/plan.ts` ([`features/plan.md`](features/plan.md)). Whether a dish is in the diary is
   `isPlanLogged` with its diary entries, never `loggedAt` alone, and those entries keep their fixed ids (`planLogId`).
+- Training plans, their sessions, rows and changes, and the diary entry of a session, are written only in
+  `db/trainingPlan.ts`: every function reads what is stored in its own transaction, writes only what differs and hands back a
+  `Change`. Never write one of these tables, or the entry `te:…` from the plan's side, elsewhere.
+  - Every write of a session goes through `writeSession`, which first takes in what was done with its entry in the diary
+    (`settleStored`) and then lets the entry follow (`entryFor`). A session therefore comes back with `restoreSession`, never with `restoreRecord` (which brings it back without its entry).
+  - A write to a **finished** session leaves a `trainingChanges` record. In the trash that is a living record
+    (`trashedTraining`), and "Endgültig löschen" makes it a tombstone; `undoStoredChange` puts its `before` back, null when the
+    place changed since. A value another device had (`lost`) comes back in any case.
+  - Deleting a session writes one tombstone; its rows and changes stay alive and come back with it, and "Endgültig
+    löschen" leaves them alone, too (only `purgedAt` of the session): another device may have finished or restored it. The
+    undo of the entry that began a session leaves its rows for the same reason. Deleting a plan touches none of its sessions.
+  - A deleted plan that still holds something done (a finished session, also one in the trash, or an open one with a set that
+    was done) is never deleted for good: `purgeTraining` refuses. When another device did it all the same, the trash lists the
+    plan again.
+  - `exerciseEntries.fromPlan` is what a session's entry notes of it, so a change made in the diary is told from one of the plan
+    (`docs/sync.md`, "Termin und Tagebucheintrag"). Only `trainingEntry.ts` writes it, for every write through `writeRecord`
+    (`writeEntry`), whatever the caller hands in. `undoChange` leaves it out of the comparison.
+  - A write to the entry `te:…` is a write to its session, too, in the same transaction. `UserDb.transaction` adds the tables to every
+    transaction that writes `exerciseEntries`, so callers name only their own. An undo puts a session back before its entry.
+  - What grows in these records is bounded where it is written (`limitedSeen`, `shortened`), and what is derived is checked against
+    its schema before it is stored: a record no device can read is a lost training. Keep both when adding a list or a derived field.
+  - Code that takes in foreign sessions or entries notes them with `noteMet` and ends with `settleMet`, in the same transaction.
+  - Rows are read by session (`readPast`, `readOpen`), never as a table: a row whose session is deleted or unknown is no
+    data. Finished and open sessions are read apart through the index `state`, so a tick reads only the open ones.
 - Read the entries of a list through `livingItems` / `recordsOf`, never with `where('listId').toArray()`: that reads every
   entry ever deleted. They tell them apart by the device-only mark `gone`, and check that no entry lacks it: an index on
   a mark must never be what decides alone whether a record is seen, an older app version may have written it.

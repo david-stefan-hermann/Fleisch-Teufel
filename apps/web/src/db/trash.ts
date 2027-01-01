@@ -1,6 +1,7 @@
 /**
  * Trash ("Papierkorb"): deleted weight entries, steps, own foods, saved meals, own sports, saved trainings,
- * progress photos and shopping lists (whole lists only, never single entries). Deletes are soft
+ * progress photos, shopping lists (whole lists only, never single entries) and the training plans: deleted plans and
+ * sessions and, unlike all others living records, the changes of finished sessions (`trashedTraining`). Deletes are soft
  * (tombstones that sync), so the trash is just a view on them; restoring is `restoreRecord`.
  * "Endgültig löschen" does not remove the tombstone (the sync protocol has no purge): it sets the synced
  * `purgedAt`, which hides the record from the trash on every device; own foods and own sports, which have no such
@@ -22,7 +23,15 @@ import {
 import type { UserDb } from './dexie';
 import { deleteShoppingContent, SHOPPING_CONTENT } from './shopping';
 import { currentTrainings } from './sports';
+import { purgeTraining, TRAINING_TRASH, trashedTraining } from './trainingPlan';
 import { deleteRecord, isPurged, patchRecord, purgedFields, type TrashTable } from './write';
+
+/** The table of an item of `trashedTraining`. */
+export const TRAINING_TABLE = {
+  change: 'trainingChanges',
+  session: 'trainingSessions',
+  plan: 'trainingPlans',
+} as const satisfies Record<string, TrashTable>;
 
 /** A deleted record that is still shown in the trash. */
 const inTrash = (table: TrashTable) => (r: AnySyncRecord) => r.deleted && !isPurged(table, r);
@@ -88,9 +97,14 @@ export async function trashCount(db: UserDb): Promise<number> {
     count('exerciseTemplates'),
     count('progressPhotos'),
     count('shoppingLists'),
+    trashedTraining(db).then((items) => items.length),
   ]);
   return counts.reduce((sum, n) => sum + n, 0);
 }
+
+type TrainingTable = Exclude<(typeof TRAINING_TRASH)[number], 'trainingRows'>;
+const isTraining = (table: TrashTable): table is TrainingTable =>
+  (TRAINING_TRASH as readonly string[]).includes(table);
 
 export interface TrashItem {
   table: TrashTable;
@@ -100,7 +114,9 @@ export interface TrashItem {
 /**
  * Removes records from the trash for good ("Endgültig löschen"): each gets `purgedFields` (a normal synced
  * write) in one transaction. The groups, entries and photos of a shopping list become tombstones with it,
- * otherwise its pictures would stay for good, and so do the portions added to an own food. Records restored or purged in the meantime (e.g. by a pull) are skipped.
+ * otherwise its pictures would stay for good, and so do the portions added to an own food and the rows and changes of a
+ * training session. Records restored or purged in the meantime (e.g. by a pull) are skipped, and so is a training plan that
+ * still holds finished sessions: they could not be reached without it.
  * Returns how many were purged.
  */
 export async function purgeRecords(db: UserDb, items: readonly TrashItem[]): Promise<number> {
@@ -108,9 +124,18 @@ export async function purgeRecords(db: UserDb, items: readonly TrashItem[]): Pro
   if (tables.size === 0) return 0;
   if (tables.has('shoppingLists')) for (const t of SHOPPING_CONTENT) tables.add(t);
   if (tables.has('customFoods')) tables.add('foodPortions');
+  if (items.some((i) => isTraining(i.table))) for (const t of TRAINING_TRASH) tables.add(t);
+  // Plans last: the sessions that go in the same step hold them no more.
+  const ordered = [...items].sort(
+    (a, b) => Number(a.table === 'trainingPlans') - Number(b.table === 'trainingPlans'),
+  );
   return db.transaction('rw', [...[...tables].map((t) => db.syncTable(t)), db.outbox], async () => {
     let purged = 0;
-    for (const { table, id } of items) {
+    for (const { table, id } of ordered) {
+      if (isTraining(table)) {
+        if (await purgeTraining(db, table, id)) purged++;
+        continue;
+      }
       const record = await db.syncTable(table).get(id);
       if (!record || !inTrash(table)(record)) continue;
       await patchRecord(db, table, id, purgedFields(db, table) as never);
@@ -126,7 +151,7 @@ export async function purgeRecords(db: UserDb, items: readonly TrashItem[]): Pro
 
 /** Empties the whole trash ("Papierkorb leeren"); returns how many records were purged. */
 export async function purgeTrash(db: UserDb): Promise<number> {
-  const [weights, steps, foods, meals, sports, trainings, photos, lists] = await Promise.all([
+  const [weights, steps, foods, meals, sports, trainings, photos, lists, plans] = await Promise.all([
     trashedWeights(db),
     trashedSteps(db),
     trashedFoods(db),
@@ -135,6 +160,7 @@ export async function purgeTrash(db: UserDb): Promise<number> {
     trashedTrainings(db),
     trashedProgressPhotos(db),
     trashedShoppingLists(db),
+    trashedTraining(db),
   ]);
   const of = (table: TrashTable, rows: readonly { id: string }[]) => rows.map(({ id }) => ({ table, id }));
   return purgeRecords(db, [
@@ -146,5 +172,6 @@ export async function purgeTrash(db: UserDb): Promise<number> {
     ...of('exerciseTemplates', trainings),
     ...of('progressPhotos', photos),
     ...of('shoppingLists', lists),
+    ...plans.map(({ kind, id }) => ({ table: TRAINING_TABLE[kind], id })),
   ]);
 }

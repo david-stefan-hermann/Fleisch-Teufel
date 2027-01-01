@@ -126,6 +126,8 @@ export function PeriodNav({
   return (
     <div className={cn('flex items-center justify-between gap-2', className)}>
       <Button
+        // Also inside a form (`DateMenu`): paging sends nothing.
+        type="button"
         variant="ghost"
         size="icon"
         aria-label="Vorheriger Zeitraum"
@@ -139,6 +141,8 @@ export function PeriodNav({
         {label}
       </span>
       <Button
+        // Also inside a form (`DateMenu`): paging sends nothing.
+        type="button"
         variant="ghost"
         size="icon"
         aria-label="Nächster Zeitraum"

@@ -260,6 +260,13 @@
       "when": 1798772307865,
       "tag": "0036_glucose-range",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1798833970228,
+      "tag": "0037_training-plan",
+      "breakpoints": true
     }
   ]
 }

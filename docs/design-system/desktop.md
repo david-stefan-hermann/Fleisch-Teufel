@@ -85,6 +85,9 @@ which also builds the series; weeks and months are blocks counted back from the 
 `Popover`, `PopoverTrigger`, `PopoverContent`, `PopoverAnchor` (`Popover.tsx`), looks of the dropdown menu. Actions
 belong in a `HeadMenu`, forms in a `Dialog`.
 
+`DropButton` (`DropButton.tsx`): words and a chevron, the trigger of a `DropdownMenu` (a pick with actions, as the
+plan of the training plan) or a `Popover`. Never a chevron put together on a page.
+
 ### A figure with its course
 
 `StatTile` (`StatTile.tsx`): value, change and value before, small chart; the whole tile opens its page. A goal with
@@ -152,6 +155,29 @@ drop on). It fills its card, scrolls in itself and keeps its place under `place`
 `AmountField` (`AmountField.tsx`): text until pointer or focus is on it, a `NumberField` below. Enter or leaving takes
 it over, and so does a page that goes away; Esc, empty or nought bring the old amount back. In a form an amount stays `AmountEditor` or `NumberField`.
 
+### A training sheet
+
+`SheetGrid` (`SheetGrid.tsx`): leading columns and today stay at the left with a red frame around today, earlier days
+roll under them; head and foot stay at the top and bottom. Data in `blocks` (an exercise: `lead` cells over all its
+`lines`, `today` and `past` per line, or one merged text). Every value column is as wide as its longest content. It
+takes the height of its place (`min-h-0` in a `FillCard`). In its cells only `SheetCell` and `SheetTick`; `SheetCell`
+behaves like a spreadsheet (reached, the first digit replaces; second click sets the cursor; arrows walk; Enter or
+leaving saves and so does a window that closes, Esc takes back; `readOnly` shows a value in the same place and width). The date of a day is a `SheetDate` (the trigger of a `Popover` with `DateMenu`, `marked`
+for the days with a training; `was` draws the corner of a changed date), its ⋯ a `HeadMenu` in `menu`. `fold` puts
+blocks away below, behind a line with title and number. A merged text of an earlier day that can be acted on is a
+`SheetNote` (tap: a menu). A figure with a unit in a window is a `SheetCell` with `suffix`; the duration at the foot is a `SheetDate` too (tap: its
+window); the cells of one
+block in a window stand in `SheetValues`. Only the newest days are drawn, more as the sheet is
+rolled towards the older ones; a tick shows at once, before it is saved. No icons in
+the cells. `BandDot` also shows a band in a text. Never a `<table>`, an `input` or a round tick of a page's own.
+
+`StepTabs` (`StepTabs.tsx`): a cycle, each step with title, a small `meta`, a second line `sub`, an optional `mark`
+("Heute"), pauses between them; the arrow keys choose the neighbour. Not for a view or a period (`RangeSwitch`).
+
+`DateMenu marked` puts a dot on days. `SideNavItem end` is a short running text at the end of an entry.
+`<DialogContent place="center">` is the one exception to "a window opens at the click": only the 3D exercise windows of
+the training plan; it can still be moved by its head.
+
 ### Something dragged
 
 `DragLayer` (`DragLayer.tsx`), the card at the pointer with name, detail, count and target: once, in the frame, never
@@ -159,7 +185,8 @@ on a page. `drag.ts` fills it: `dragStart`, `dragOver`, `dragCopy`, `dragEnd` fo
 list or table (several go together, a `<tr>` cannot be lifted). Its options: `grip` for what is a button itself, `rests` where
 nothing is marked by holding, `scroller: document.scrollingElement` with `covered` where the page scrolls, `copy` (`key`: Alt or
 Ctrl makes a copy, `always`), `onAim` for a preview. Marks: `data-drag-source` on what goes, `data-drop` on
-the target, `data-insert="before" | "end"` at the place. Never an own drag picture or overlay.
+the target, `data-insert="before" | "end"` at the place. Never an own drag picture or overlay. Where the place is a line between two
+columns or rows and nothing may move, `dropLine.ts`: `startDropDrag` with `betweenColumns`, `betweenRows`, `staysPut`.
 
 ### Photos dragged from the computer
 
@@ -234,6 +261,15 @@ fixed area on the right (`panelStays`). Never a third form.
 `RowBox` (`rows` times `--row-h`; `fill` takes the rest of the card and scrolls inside). A photo in a tile stands in a
 `PhotoStage`.
 
+### An exercise in 3D
+
+- An exercise as a moving 3D figure (muscles, common mistakes): `Exercise3D`
+
+`Exercise3D` with `clip` and the `entry` of the collection (`useCatalog`, `lib/exerciseCatalog.ts`): `full` (a fixed
+height, with play, half speed, body, muscles and common mistakes) or `mini` (the picture only). It loads the player
+and the files itself, only once there is a clip. Without them or without WebGL it stays an empty place with no
+message; where `useCatalog` gives `null`, leave it out. Never an own canvas, never the player outside this block.
+
 ### The screen of a phone page in a window
 
 `PhoneScreen` (`PhoneScreen.tsx`): the box a page of the phone app stands on inside `PhoneWindow`, as high as its
@@ -305,10 +341,18 @@ the details below stay as they were and are out of the keyboard's reach. `Movabl
 into that place (`host`), or without one into a window (`frame`), and moves the elements themselves, so nothing typed is
 lost when the window gets narrower. Used by the frame and the diary.
 
+### The units of a plan beside each other
+
+- The columns of a plan and their exercises: `PlanBoard`, `PlanColumn`, `PauseColumn`, `PlanRow`
+
+`PlanBoard` (`PlanColumn.tsx`) scrolls sideways; `end` follows the last column. A `PlanColumn` holds `PlanRow`s, a
+`PauseColumn` is a day without training. `onGrab` starts the drag (`dropLine.ts`), the ⋯ is a `HeadMenu` in `menu`,
+`field` is the `InlineName` while the name is changed.
+
 ### A search with matches for the keyboard
 
-`PickList`: the focus stays in the field, arrows go through the matches. Only for "Suchen oder springen"; a filter over
-a list is `SearchField`.
+`PickList`: the focus stays in the field, arrows go through the matches. For "Suchen oder springen" and for searching
+an exercise (`initial` marks the present choice, `onActive` feeds a preview); a filter over a list is `SearchField`.
 
 ### Keys
 

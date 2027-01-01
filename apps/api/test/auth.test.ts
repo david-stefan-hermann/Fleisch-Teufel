@@ -170,8 +170,44 @@ describe('auth', () => {
             table: 'weightEntries',
             data: { id: 'w:2026-10-07', updatedAt: 1, deleted: false, date: '2026-10-07', kg: 80 },
           },
+          {
+            table: 'trainingPlans',
+            data: { id: 'plan', updatedAt: 1, deleted: false, name: 'Plan', units: [], cycle: [] },
+          },
+          {
+            table: 'trainingSessions',
+            data: {
+              ...{ id: 'ts:unitaaaaaa:2026-10-07:0', updatedAt: 1, deleted: false, planId: 'plan' },
+              ...{ unitId: 'unitaaaaaa', date: '2026-10-07', state: 'done' },
+            },
+          },
+          {
+            table: 'trainingRows',
+            data: {
+              ...{ id: 'tr:unitaaaaaa:2026-10-07:0:exrowing00', updatedAt: 1, deleted: false },
+              ...{ sessionId: 'ts:unitaaaaaa:2026-10-07:0', exerciseId: 'exrowing00', name: 'Rudern' },
+              ...{ position: 0, extra: false, skipped: false, sets: {} },
+            },
+          },
+          {
+            table: 'trainingChanges',
+            data: {
+              ...{ id: 'change', updatedAt: 1, deleted: false, sessionId: 'ts:unitaaaaaa:2026-10-07:0' },
+              ...{ kind: 'date', place: 'date', label: 'Datum', at: 1 },
+            },
+          },
         ],
       });
+      const tables = [
+        'weight_entries',
+        'training_plans',
+        'training_sessions',
+        'training_rows',
+        'training_changes',
+      ];
+      const count = async (t: string) =>
+        (await own.db.$client`select count(*)::int as n from ${own.db.$client(t)}`)[0]!.n as number;
+      for (const t of tables) expect(await count(t), t).toBe(1);
       expect((await c.req('DELETE', '/api/auth/account', { password: 'wrong' })).status).toBe(401);
       expect((await c.req('DELETE', '/api/auth/account', { password: 'correct horse' })).status).toBe(200);
       expect((await c.get('/api/auth/me')).status).toBe(401);
@@ -183,8 +219,7 @@ describe('auth', () => {
           })
         ).status,
       ).toBe(401);
-      const rows = await own.db.$client`select count(*)::int as n from weight_entries`;
-      expect(rows[0]!.n).toBe(0);
+      for (const t of tables) expect(await count(t), t).toBe(0);
     } finally {
       await own.close();
     }

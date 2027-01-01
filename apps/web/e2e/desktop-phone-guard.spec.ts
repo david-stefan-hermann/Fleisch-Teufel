@@ -26,6 +26,7 @@ test.describe('on a phone', () => {
     for (const [from, to] of [
       ['/overview', '/'],
       ['/plan', '/'],
+      ['/training-plan', '/trainings'],
       ['/analysis', '/reports'],
       ['/nutrients', '/reports'],
       ['/weight', '/progress'],
@@ -35,7 +36,11 @@ test.describe('on a phone', () => {
       await page.goto(from);
       await expect(page, from).toHaveURL((url) => url.pathname === to);
       // The phone page is drawn: one of the tab bar, or one that has none.
-      const title = { '/progress/photos': 'Fotos', '/settings/glucose': 'Blutzucker' }[to as string];
+      const title = {
+        '/progress/photos': 'Fotos',
+        '/settings/glucose': 'Blutzucker',
+        '/trainings': 'Trainings',
+      }[to as string];
       const drawn = title
         ? page.getByRole('heading', { level: 1, name: title })
         : page

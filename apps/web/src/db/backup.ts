@@ -9,7 +9,7 @@
  */
 import { requiredId, SYNC_SCHEMAS, SYNC_TABLES, type AnySyncRecord } from '@ft/shared';
 import type { UserDb } from './dexie';
-import { importRecord } from './write';
+import { importRecord, takenTables } from './write';
 
 export interface Backup {
   app: 'fleisch-teufel';
@@ -67,7 +67,7 @@ export async function restoreBackup(db: UserDb, backup: Backup): Promise<Restore
     }
     for (let i = 0; i < valid.length; i += RESTORE_CHUNK) {
       const chunk = valid.slice(i, i + RESTORE_CHUNK);
-      const restored = await db.transaction('rw', [db.syncTable(table), db.outbox], async () => {
+      const restored = await db.transaction('rw', takenTables(db, [table]), async () => {
         let n = 0;
         for (const rec of chunk) if (await importRecord(db, table, rec as never)) n++;
         return n;

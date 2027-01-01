@@ -7,7 +7,8 @@
  *         rejects is deleted on the device (kept as a snapshot in `sync.rejected`) and the next pull
  *         starts from cursor 0, so the server's valid version of it comes back.
  *   pull: fetch changes after the stored cursor and apply them with the shared LWW rule.
- *         A local version that is newer than the incoming one (pending upload) is kept.
+ *         A local version that is newer than the incoming one (pending upload) is kept; of a training
+ *         session or row both versions are merged (`takeMerged`).
  *   epoch: the server names its database epoch in every pull. A new epoch or a `reset` answer (cursor
  *         above anything the server handed out) means the database was restored from a backup: every
  *         own record goes into the outbox again, photos (and progress media still on the device) are
@@ -24,10 +25,14 @@
 import {
   CLOCK_AHEAD,
   incomingWins,
+  isMergedTable,
+  meetEntry,
   MAX_PUSH_RECORDS,
+  stableStringify,
   SYNC_SCHEMAS,
   SYNC_TABLES,
   type AnySyncRecord,
+  type ExerciseEntry,
   type PullResult,
   type PushResult,
   type Settings,
@@ -38,6 +43,8 @@ import { liveQuery, type Subscription } from 'dexie';
 import type { UserDb } from '../db/dexie';
 import { takeSettings } from '../db/settings';
 import { takeWeight } from '../db/weights';
+import { noteMet, queueRecord, settleMet, takeMerged, takenTables, type MetEntries } from '../db/write';
+import { addMissingEntries } from '../db/trainingEntry';
 import { adoptGroupPhotos, adoptTrainingPhotos, restoreEmptiedGroupPhotos } from '../db/groupPhotos';
 import { PhotoHttpError, pruneLocalPhotos, uploadPendingPhotos } from '../db/photos';
 import { markOldEntries, pruneShoppingDrafts } from '../db/shopping';
@@ -284,6 +291,7 @@ export class SyncEngine {
       let photoError: Error | null = null;
       // The photos this run took along; null while its last push has not gone through.
       let taken: Set<string> | null = null;
+      let failed = false;
       try {
         await this.load();
         do {
@@ -326,6 +334,7 @@ export class SyncEngine {
         this.set({ status: 'idle', lastSyncAt: now, pending: await this.db.outbox.count() });
         return total;
       } catch (e) {
+        failed = true;
         if (e instanceof HttpError && e.status === 401) {
           this.set({ status: 'unauthorized', error: 'Sitzung abgelaufen' });
           this.opts.onUnauthorized?.();
@@ -339,10 +348,11 @@ export class SyncEngine {
         throw e;
       } finally {
         this.running = null;
-        // A write that happened during a failed run must not wait for the next trigger.
+        // A write that happened during a failed run must not wait for the next trigger, nor one that arrived while a
+        // good run was only tidying up (that one need not be held back).
         if (this.again) {
           this.again = false;
-          this.schedule(5_000);
+          this.schedule(failed ? 5_000 : (this.opts.writeDebounceMs ?? 800));
         } else if (taken) {
           void this.sendRest(taken).catch(() => {});
         }
@@ -494,6 +504,7 @@ export class SyncEngine {
   async pull(): Promise<number> {
     let applied = 0;
     let unknown = 0;
+    const met: MetEntries = new Map();
     const pageSize = this.opts.pullPageSize ?? 1000;
     // The flag is cleared only after the last page: a pull cut off halfway starts at 0 again.
     const full = this.fullPull;
@@ -517,41 +528,60 @@ export class SyncEngine {
         return ok;
       });
       const tables = [...new Set(changes.map((c) => c.table))];
-      await this.db.transaction(
-        'rw',
-        [this.db.outbox, this.db.kv, ...tables.map((t) => this.db.syncTable(t))],
-        async () => {
-          for (const { table, data } of changes) {
-            const t = this.db.syncTable(table);
-            const local = await t.get(data.id);
-            if (incomingWins(local, data)) {
-              const key = `${table}:${data.id}`;
-              const taken =
-                table === 'weightEntries'
-                  ? takeWeight(
-                      local as WeightEntry | undefined,
-                      data as WeightEntry,
-                      (await this.db.outbox.get(key)) !== undefined,
-                    )
-                  : table === 'settings'
-                    ? takeSettings(local as Settings | undefined, data as Settings)
-                    : data;
-              await t.put(taken);
-              if (taken.updatedAt !== data.updatedAt) {
-                // It took over what only this device knew: that goes up, in this run.
-                await this.db.outbox.put({ key, table, id: taken.id, updatedAt: taken.updatedAt });
-                this.again = true;
-              }
-              // Our pending version lost against a newer one from another device.
-              else await this.db.outbox.delete(key);
-              applied++;
+      if (met.size > 0) tables.push('trainingSessions');
+      await this.db.transaction('rw', [this.db.kv, ...takenTables(this.db, tables)], async () => {
+        for (const { table, data } of changes) {
+          const t = this.db.syncTable(table);
+          const local = await t.get(data.id);
+          noteMet(met, table, local, data);
+          const key = `${table}:${data.id}`;
+          if (isMergedTable(table) && local) {
+            const taken = await takeMerged(this.db, table, local, data);
+            if (taken !== local) applied++;
+            // The server's own version: nothing of this device waits any more.
+            if (taken === data) await this.db.outbox.delete(key);
+            // Merged here, or this device knows more than the server: that goes up, in this run. What is waiting
+            // already (written since the push) goes its usual way.
+            else if (
+              stableStringify(taken) !== stableStringify(data) &&
+              (await this.db.outbox.get(key))?.updatedAt !== taken.updatedAt
+            ) {
+              await queueRecord(this.db, table, taken);
+              this.again = true;
             }
+            continue;
           }
-          await this.db.kv.put({ key: CURSOR_KEY, value: page.cursor });
-        },
-      );
+          if (incomingWins(local, data)) {
+            const taken =
+              table === 'weightEntries'
+                ? takeWeight(
+                    local as WeightEntry | undefined,
+                    data as WeightEntry,
+                    (await this.db.outbox.get(key)) !== undefined,
+                  )
+                : table === 'settings'
+                  ? takeSettings(local as Settings | undefined, data as Settings)
+                  : table === 'exerciseEntries' && local
+                    ? meetEntry(local as ExerciseEntry, data as ExerciseEntry)
+                    : data;
+            await t.put(taken);
+            if (taken.updatedAt !== data.updatedAt) {
+              // It took over what only this device knew: that goes up, in this run.
+              await this.db.outbox.put({ key, table, id: taken.id, updatedAt: taken.updatedAt });
+              this.again = true;
+            }
+            // Our pending version lost against a newer one from another device.
+            else await this.db.outbox.delete(key);
+            applied++;
+          }
+        }
+        // Training sessions and their diary entries belong together; only now both are here.
+        if (!page.hasMore && (await settleMet(this.db, met))) this.again = true;
+        await this.db.kv.put({ key: CURSOR_KEY, value: page.cursor });
+      });
       if (!page.hasMore) break;
     }
+    if (met.size > 0 && (await addMissingEntries(this.db)) > 0) this.again = true;
     if (full) this.fullPull = false;
     if (unknown > 0) {
       // Kept across starts; after an app update `load()` turns it into a full pull.

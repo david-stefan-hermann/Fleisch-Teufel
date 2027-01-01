@@ -18,6 +18,20 @@ Paths are relative to `apps/api/src` unless they start with `apps/web/`. AI limi
   upload. No limit on requests: the program asks often, and a refused upload would be a gap.
 - Refused sync records and failed logins are logged as `warn` (ids, no contents).
 
+## 3D exercise files
+
+- `/exercise-3d/<version>/*` serves the folder `EXERCISE_3D_DIR` (default `exercise-3d` beside `server.js`), without a
+  session (third-party data under MIT), `immutable` for a year: the version in the path is the source commit. A missing
+  file, another version or no folder answers 404, never the page of the app.
+- The folder is an image layer of its own, `ghcr.io/<owner>/fleisch-teufel-3d:<version>`, built by
+  `.github/workflows/exercise-3d.yml` (by hand, or a push that changes that file) from
+  `cihataykas/talktofit-3d-exercises` at that commit, checked against a checksum in the workflow. The Dockerfile pins
+  it by digest.
+- A new version: change commit and checksum in the workflow, let it run, then version and digest in the Dockerfile,
+  `EXERCISE_3D_VERSION` (`apps/api/src/app.ts`, `apps/web/src/lib/exerciseCatalog.ts`) and the smoke test
+  (`apps/api/test/exercise3d.test.ts` compares them), and the vendored player (`apps/web/src/vendor/exercise-player`).
+- Locally: `EXERCISE_3D_DIR=<clone>/data`; without it the app runs without 3D views.
+
 ## Housekeeping (`maintenance.ts`, at start and daily)
 
 - Never deletes glucose readings: they stay until the person or the deletion of the account removes them

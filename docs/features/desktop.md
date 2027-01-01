@@ -301,6 +301,11 @@ ones, the own ones of the settings, then names only this week has. Data and writ
   today: a coming day is not eaten yet; a past one is logged in the diary.
 - "Auf die Einkaufsliste" opens `shopping/PlanShoppingDialog.tsx` for the week that shows.
 
+## Training plan
+
+`/training-plan`, below the diary in the navigation, which shows the running clock beside it (`NavClock`). Desktop
+only. Everything about it is in [`training-plan.md`](training-plan.md).
+
 ## Shopping lists
 
 `features/desktop/shopping`, at `/shopping` and `/shopping/$listId`. Data, writing and what a list does:

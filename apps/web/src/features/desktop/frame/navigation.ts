@@ -15,6 +15,7 @@ import {
   IconSettings,
   IconShopping,
   IconTraining,
+  IconTrainingPlan,
   IconWeight,
   type IconType,
 } from '@/components/icons';
@@ -62,6 +63,14 @@ export const pages: readonly PageEntry[] = [
       '/quick-add',
       '/exercise-entry',
     ],
+  },
+  {
+    path: '/training-plan',
+    title: 'Trainingsplan',
+    icon: IconTrainingPlan,
+    group: 'Tag',
+    key: 'p',
+    words: 'Training Übungen Sätze Uhr Einheit Gym',
   },
   {
     path: '/plan',

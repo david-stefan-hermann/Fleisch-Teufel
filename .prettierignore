@@ -9,3 +9,5 @@ PLAN.md
 packages/shared/src/nutrients-catalog.json
 # Worktrees of other sessions. Relative to this file, so a run inside a worktree still checks that worktree.
 .claude/worktrees
+# Third-party code, copied unchanged (see its ORIGIN.txt).
+apps/web/src/vendor/exercise-player

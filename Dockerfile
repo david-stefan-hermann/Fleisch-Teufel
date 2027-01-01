@@ -23,6 +23,10 @@ RUN pnpm --filter @ft/web build && pnpm --filter @ft/api build
 # The runtime stage installs the native Argon2 binding on its own: take its version from the lockfile install.
 RUN node -p "JSON.parse(require('fs').readFileSync('apps/api/node_modules/@node-rs/argon2/package.json', 'utf8')).version" > /app/argon2-version
 
+# ---------------------------------------------------------------- 3D exercise data
+# Published by .github/workflows/exercise-3d.yml, which prints the digest in its summary.
+FROM ghcr.io/david-stefan-hermann/fleisch-teufel-3d:81c9cb3@sha256:49ddc03d63e1c8640cfa3f5274d416b7e577ad98d82e9c2b86757156b477f2b4 AS exercise-3d
+
 # ---------------------------------------------------------------- runtime
 FROM node:22-alpine AS runtime
 ENV NODE_ENV=production PORT=3000 HOST=0.0.0.0
@@ -32,6 +36,8 @@ WORKDIR /app
 COPY --from=build /app/argon2-version /tmp/argon2-version
 RUN npm install --omit=dev --no-audit --no-fund --no-save "@node-rs/argon2@$(cat /tmp/argon2-version)" \
   && npm cache clean --force && rm /tmp/argon2-version
+# Before the app files and with --link: the layer stays the same from build to build, an update does not load it again.
+COPY --link --from=exercise-3d / ./exercise-3d
 COPY --from=build /app/apps/api/dist ./
 COPY --from=build /app/apps/web/dist ./public
 ARG APP_VERSION=dev

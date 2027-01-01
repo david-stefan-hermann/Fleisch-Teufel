@@ -107,6 +107,7 @@ export {
   Salad as IconOwnFood,
   ListPlus as IconMealGroup,
   Dumbbell as IconTraining,
+  ClipboardList as IconTrainingPlan,
   Volleyball as IconOwnSport,
   Footprints as IconSteps,
   Scale as IconWeight,

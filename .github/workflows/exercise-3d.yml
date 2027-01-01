@@ -1,0 +1,67 @@
+# Publishes the data of the 3D exercises as an image of its own (`FROM scratch`), which the Dockerfile of the app
+# takes by digest. Runs by hand, and on a push that changes this file (so the image can exist before this file is on
+# the default branch). The summary of the run prints the digest.
+name: Exercise 3D data image
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/exercise-3d.yml
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  SOURCE_COMMIT: 81c9cb34836166ff67e7ca2572e487a788b3975a
+  # sha256 over the sorted `sha256sum` lines of `data/` and `LICENSE` at that commit (3009 files).
+  SOURCE_SHA256: 043aec056ce6927aeadc5321ab83f7d7938962d681d3eac89e230a7f6f1d0768
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: cihataykas/talktofit-3d-exercises
+          ref: ${{ env.SOURCE_COMMIT }}
+          path: source
+          sparse-checkout: data
+          persist-credentials: false
+      - name: Check the files
+        working-directory: source
+        run: |
+          echo "$SOURCE_SHA256  -" > ../expected
+          find data LICENSE -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum -c ../expected
+      - name: Collect the data and both licences
+        run: |
+          mv source/data out
+          cp source/LICENSE out/LICENSE
+          test -f out/equipment/gym3d-LICENSE.txt
+          chmod -R u=rwX,go=rX out
+          printf 'FROM scratch\nCOPY . /\n' > Dockerfile.data
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: build
+        uses: docker/build-push-action@v7
+        with:
+          context: out
+          file: Dockerfile.data
+          platforms: linux/amd64
+          provenance: false
+          push: true
+          tags: ghcr.io/${{ github.repository_owner }}/fleisch-teufel-3d:81c9cb3
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.description=3D exercise data of Fleisch-Teufel
+            org.opencontainers.image.licenses=MIT
+      - name: Digest for the Dockerfile
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: echo "ghcr.io/$GITHUB_REPOSITORY_OWNER/fleisch-teufel-3d:81c9cb3@$DIGEST" | tee -a "$GITHUB_STEP_SUMMARY"

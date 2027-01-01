@@ -6,6 +6,11 @@ import { join } from 'node:path';
 import type { TestProject } from 'vitest/node';
 
 export default async function setup(project: TestProject) {
+  // embedded-postgres hooks `beforeExit` and ends the process with code 0 there: a run with failed tests would count as
+  // passed, also in CI. This listener comes first and keeps the code vitest has set.
+  process.prependListener('beforeExit', () => {
+    if (process.exitCode) process.exit(process.exitCode);
+  });
   const dir = mkdtempSync(join(tmpdir(), 'ft-pg-'));
   const port = 55000 + Math.floor(Math.random() * 2000);
   const pg = new EmbeddedPostgres({

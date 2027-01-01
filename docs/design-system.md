@@ -127,7 +127,7 @@ the area file named above each group.
 - Buttons of a card: `CardActions`
 - A deleting word or icon without a box ("Alle löschen" in a card head, "Papierkorb leeren"):
   `Button variant="ghost-destructive"`, `SectionTextAction`
-- Actions behind ⋯, a pick from a short list in a header: `DropdownMenu`, `DropdownMenuLabel`
+- Actions behind ⋯, a pick from a short header list: `DropdownMenu`, `DropdownMenuLabel`, `DropButton`
 - Two or more actions in a head (page head, card head): `HeadMenu`
 - The X that ends a selection, beside the menu of the selection: `SelectionClose`, `useSelection`, `useSelectionBack`
 - What is done with the chosen things, at the foot of the page: `SelectionActions`
@@ -247,7 +247,7 @@ the area file named above each group.
 - The navigation on the left (the frame only): `SideNav`, `SideNavGroup`, `SideNavItem`, `SideNavStatus`
 - One period, day or week in the page head: `PeriodProvider`, `PeriodControls`, `HeadDate`, `DateMenu`, `DayNav`,
   `WeekNav`
-- A surface at a button that is no menu: `Popover`, `PopoverTrigger`, `PopoverContent`, `PopoverAnchor`
+- A surface at a button, no menu: `Popover`, `PopoverTrigger`, `PopoverContent`, `PopoverAnchor`
 - A figure with its course, the way to a goal: `StatTile`, `GoalTile`, `Sparkline`
 - Charts: `TimeChart`, `ColumnChart`, `CalendarHeatmap`, `HeatScale`, `RankBars`, `DayStrip`, `ChartTooltip`, `SwatchCheck`,
   `GlucoseChart`, `GlucoseStrip`

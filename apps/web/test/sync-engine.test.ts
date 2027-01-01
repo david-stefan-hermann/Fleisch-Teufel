@@ -130,6 +130,25 @@ describe('SyncEngine: changes made during a run', () => {
     }, WAIT);
   });
 
+  // The debounced run fires while the one before is past its last push and only tidies up: under load, that is where
+  // "just before and just after the answer" lost five seconds.
+  it('does not make a write wait that comes while a run tidies up', async () => {
+    const { db, engine, pushes, start } = setup({});
+    await start();
+    const put = db.kv.put.bind(db.kv);
+    let late = false;
+    vi.spyOn(db.kv, 'put').mockImplementation(((row: Parameters<typeof put>[0]) => {
+      if (late || !pushes.length || !/lastSync/i.test(String(row.key))) return put(row);
+      late = true;
+      return note(db, 2, 'late').then(() => {
+        void engine.sync();
+        return put(row);
+      });
+    }) as typeof db.kv.put);
+    await note(db, 1, 'first');
+    await vi.waitFor(() => expect(texts(pushes)).toEqual([['first'], ['late']]), { timeout: 2000 });
+  });
+
   it('sends it although the pull of the same run failed, and does not repeat the failed pull', async () => {
     let pulls = 0;
     const { db, pushes, start } = setup({

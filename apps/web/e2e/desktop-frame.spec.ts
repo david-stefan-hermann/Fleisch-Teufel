@@ -6,6 +6,7 @@ import { deskAccount, navLink, sideNav } from './deskAccount';
 const PAGES = [
   ['Übersicht', '/overview', 'Übersicht'],
   ['Tagebuch', '/', 'Tagebuch'],
+  ['Trainingsplan', '/training-plan', 'Trainingsplan'],
   ['Wochenplan', '/plan', 'Wochenplan'],
   ['Analyse', '/analysis', 'Analyse'],
   ['Nährstoffe', '/nutrients', 'Nährstoffe'],
@@ -115,6 +116,7 @@ test('keys: G and a letter, ? and Ctrl K', async ({ page }) => {
   for (const [key, path, name] of [
     ['a', '/analysis', 'Analyse'],
     ['g', '/weight', 'Gewicht'],
+    ['p', '/training-plan', 'Trainingsplan'],
     ['w', '/plan', 'Wochenplan'],
     ['t', '/', 'Tagebuch'],
     ['u', '/overview', 'Übersicht'],

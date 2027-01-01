@@ -8,10 +8,13 @@
 import {
   absorbedCount,
   absorbedShown,
+  entrySessionId,
   historyUndone,
+  isMergedTable,
   stableStringify,
   type AnySyncRecord,
   type DayNote,
+  type SessionRow,
   type Settings,
   type SyncTable,
   type WeightEntry,
@@ -35,8 +38,12 @@ export async function changing(
 }
 
 /** The tables `undoChange` writes, for a transaction around it. */
-export const changeTables = (db: UserDb, change: Change): Table[] =>
-  [...new Set(change.map((c) => c.table))].map((t) => db.syncTable(t));
+export const changeTables = (db: UserDb, change: Change): Table[] => {
+  const tables = new Set(change.map((c) => c.table));
+  // A session that was begun is looked at with all its rows (`undoChange`).
+  if (tables.has('trainingSessions')) tables.add('trainingRows');
+  return [...tables].map((t) => db.syncTable(t));
+};
 
 /**
  * What was put back, per database: the version a record had to the version it came back under. Changes undone
@@ -64,13 +71,20 @@ function versionNow(db: UserDb, c: RecordChange): number {
 const same = (a: AnySyncRecord, b: AnySyncRecord) =>
   stableStringify({ ...a, updatedAt: 0 }) === stableStringify({ ...b, updatedAt: 0 });
 
+/** Without what every write leaves in a training session or row (`stampTraining`): it says nothing about the content. */
+const unstamped = (table: SyncTable, r: AnySyncRecord): AnySyncRecord =>
+  isMergedTable(table) ? ({ ...r, seen: null, marks: null } as AnySyncRecord) : r;
+
 /** Without the empty fields: one an older app version never wrote reads the same as `null`. */
 const filled = (r: AnySyncRecord) =>
   Object.fromEntries(Object.entries(r).filter(([, value]) => value !== null)) as unknown as AnySyncRecord;
 
 /** Whether a save wrote other values over stored ones; false for one that only created or changed nothing. */
 export const replaces = (change: Change): boolean =>
-  change.some(({ prev, record }) => prev && !same(filled(prev), filled(record)));
+  change.some(
+    ({ table, prev, record }) =>
+      prev && !same(filled(unstamped(table, prev)), filled(unstamped(table, record))),
+  );
 
 /**
  * Two saves of the same records in a row as one, back to what the first replaced. When something else was
@@ -99,7 +113,12 @@ export function joined(db: UserDb, first: Change | null, next: Change): Change {
 const sameIn = (table: SyncTable, a: AnySyncRecord, b: AnySyncRecord) =>
   table === 'weightEntries'
     ? same({ ...a, history: null } as never, { ...b, history: null } as never)
-    : same(a, b);
+    : isSessionEntry(table, a)
+      ? same({ ...a, fromPlan: null } as never, { ...b, fromPlan: null } as never)
+      : same(unstamped(table, a), unstamped(table, b));
+/** The diary entry of a training session: what it notes of the session is the sync's (`trainingEntry.ts`), not the person's. */
+const isSessionEntry = (table: SyncTable, r: AnySyncRecord) =>
+  table === 'exerciseEntries' && entrySessionId(r.id) !== null;
 
 /**
  * Whether the record is still what the save wrote. An older version with the same content is it, too: the sync
@@ -108,6 +127,8 @@ const sameIn = (table: SyncTable, a: AnySyncRecord, b: AnySyncRecord) =>
  */
 function isWritten(db: UserDb, c: RecordChange, now: AnySyncRecord): boolean {
   if (!sameIn(c.table, now, c.record)) return false;
+  // Settled with its session it has a newer version, and still says what was written.
+  if (isSessionEntry(c.table, now)) return true;
   const [record, weight] = [c.record as WeightEntry, now as WeightEntry];
   const isWeight = c.table === 'weightEntries';
   // The day had no weight before: another device's cannot be left out of it.
@@ -206,8 +227,27 @@ export async function undoChange(db: UserDb, change: Change): Promise<boolean> {
       const restored = await patchRecord(db, 'dayNotes', prev.id, patch);
       known.set(versionKey({ table: 'dayNotes', record: prev }, noteEntered(db, prev)), restored!.updatedAt);
     }
-    for (const c of back) {
+    const sessions = new Map(
+      change.flatMap((c) => (c.table === 'trainingSessions' ? [[c.record.id, c] as const] : [])),
+    );
+    // A session before its diary entry, which follows it (`writeEntry`).
+    const inOrder = [...back].sort(
+      (x, y) => Number(y.table === 'trainingSessions') - Number(x.table === 'trainingSessions'),
+    );
+    // A session this change began, in which somebody has entered something else since (another device): it stays.
+    const own = new Set(change.map((c) => c.record.id));
+    const shared = new Set<string>();
+    for (const [id, c] of sessions)
+      if (!c.prev) {
+        const rows = await db.trainingRows.where('sessionId').equals(id).toArray();
+        if (rows.some((r) => !r.deleted && !own.has(r.id))) shared.add(id);
+      }
+    for (const c of inOrder) {
       const { table, prev, record } = c;
+      if (table === 'trainingSessions' && shared.has(record.id)) continue;
+      // A session that goes again keeps what was entered: unreachable with it, and there when another device has finished it.
+      const sessionId = table === 'trainingRows' ? (record as SessionRow).sessionId : null;
+      if (sessionId && !prev && sessions.get(sessionId)?.prev === null && !shared.has(sessionId)) continue;
       if (prev) {
         const restored = await saveRecord(db, table, restoredFrom(c, prev, c.now));
         known.set(versionKey({ table, record: prev }), restored.updatedAt);
