@@ -14,6 +14,7 @@ import {
   uniformWeek,
   WEEKDAYS_LONG_DE,
   weeklyRateForGoal,
+  weightForDay,
   type ActivityLevel,
   type Goal,
   type GoalKind,
@@ -39,7 +40,7 @@ import { Button } from '@/components/ui/button';
 import { changing, replaces } from '@/db/change';
 import { saveSettings } from '@/db/settings';
 import { upsertRecord } from '@/db/write';
-import { useCurrentWeight, useGoals, useSettings, useToday } from '@/hooks/data';
+import { useGoals, useSettings, useToday, useWeights } from '@/hooks/data';
 import { useFollowStored } from '@/hooks/useFollowStored';
 import { useSettingsForm } from '@/hooks/useSettingsForm';
 import { useSubmitting } from '@/hooks/useSubmitting';
@@ -94,9 +95,11 @@ export function GoalsPage() {
   const today = useToday();
   const goals = useGoals();
   const settings = useSettings();
-  const weight = useCurrentWeight(today);
-  if (!goals || !settings) return null;
-  return <GoalsForm goals={goals} today={today} settings={settings} weightKg={weight ?? null} />;
+  const weights = useWeights();
+  // Also not before the weights are read: a goal chosen without one would keep the old weekly rate.
+  if (!goals || !settings || !weights) return null;
+  const weightKg = weightForDay(weights, today) ?? null;
+  return <GoalsForm goals={goals} today={today} settings={settings} weightKg={weightKg} />;
 }
 
 function GoalsForm({

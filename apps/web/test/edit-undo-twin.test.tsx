@@ -807,6 +807,18 @@ describe('settings', () => {
     expect(await db.goals.toArray()).toEqual(goals);
   });
 
+  it('/goals: a goal chosen before the weight is read still gets its rate', async () => {
+    const weights = await db.weightEntries.toArray();
+    const late = new Promise((done) => setTimeout(done, 400)).then(() => weights);
+    const slow = vi.spyOn(db.weightEntries, 'filter').mockReturnValue({ sortBy: () => late } as never);
+    await open('/goals');
+    await choose(/^Abnehmen/);
+    await press('Speichern');
+    await waitFor(() => expect(toasts.undo).toHaveLength(1));
+    slow.mockRestore();
+    expect(await db.settings.get('profile')).toMatchObject({ goalKind: 'lose', weeklyRateKg: -0.4 });
+  });
+
   it('/goals: a changed activity without any goals creates none', async () => {
     await db.goals.clear();
     await open('/goals');
