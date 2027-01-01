@@ -2,11 +2,12 @@ import { IconAdd, IconCheck, IconHide, IconShow, IconUpload } from '@/components
 import { useNavigate } from '@tanstack/react-router';
 import { useDb } from '@/app/session';
 import { Badge } from '@/components/ui/badge';
+import { FileDrop } from '@/components/FileDrop';
 import { Spinner } from '@/components/Spinner';
 import { Button } from '@/components/ui/button';
 import type { HeadMenuItem } from '@/components/HeadMenu';
 import { toggleRevealed } from './reveal';
-import { pickProgressPhotos, useUploadQueue } from './upload';
+import { pickProgressPhotos, takeProgressPhotos, useUploadQueue } from './upload';
 
 /** "Gesichert": both images are on the server and the record went up. */
 export function SavedBadge({ className }: { className?: string }) {
@@ -52,19 +53,32 @@ export function AddPhotosButton({
   const busy = useUploadQueue().waiting > 0;
   if (stay)
     return (
-      <Button variant="outline" onClick={() => pickProgressPhotos(db, onPick)}>
-        {busy ? <Spinner /> : <IconUpload aria-hidden />}
-        <span className={className}>Fotos hochladen</span>
-      </Button>
+      <>
+        <ProgressDrop onPick={onPick} />
+        <Button variant="outline" onClick={() => pickProgressPhotos(db, onPick)}>
+          {busy ? <Spinner /> : <IconUpload aria-hidden />}
+          <span className={className}>Fotos hochladen</span>
+        </Button>
+      </>
     );
+  const toList = () => void navigate({ to: '/progress/photos' });
   return (
-    <Button
-      variant="ghost"
-      size="icon"
-      aria-label="Fotos hochladen"
-      onClick={() => pickProgressPhotos(db, () => void navigate({ to: '/progress/photos' }))}
-    >
-      <IconAdd aria-hidden />
-    </Button>
+    <>
+      <ProgressDrop onPick={toList} />
+      <Button
+        variant="ghost"
+        size="icon"
+        aria-label="Fotos hochladen"
+        onClick={() => pickProgressPhotos(db, toList)}
+      >
+        <IconAdd aria-hidden />
+      </Button>
+    </>
   );
+}
+
+/** Beside a button "Fotos hochladen": photos dragged onto the page go its way; `onPick` as there. */
+export function ProgressDrop({ onPick }: { onPick?: () => void }) {
+  const db = useDb();
+  return <FileDrop multiple onFiles={(files) => takeProgressPhotos(db, files, onPick)} />;
 }

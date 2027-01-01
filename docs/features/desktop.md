@@ -53,6 +53,11 @@ their rules: [`../design-system/desktop.md`](../design-system/desktop.md). The p
   Another phone page while a window is open closes that window first, which asks about unsaved changes; when the person
   keeps editing, the new one does not open.
   Logging takes the day the page shows (`date` in its address), else today, and the phone's rule for the meal.
+- Photos can be dragged from the computer onto every place with "Aus Mediathek" or "Fotos": "Essen eintragen" and its
+  preview, the photo of a saved meal or training, the photos of a logged meal or training, the review of an analysis, the
+  label of an own food (also of an unknown barcode), the ingredients of a meal from a photo, a shopping list, the progress
+  photos. Which place takes them: [`../design-system/desktop.md`](../design-system/desktop.md#photos-dragged-from-the-computer).
+  A button that opens a step opens it with the photos in it; the analysis still waits for "Analysieren".
 - No camera: a computer never offers one (`hooks/useHasCamera.ts`, also in a narrow window); a photo comes from the
   library and a barcode is typed.
 
@@ -169,10 +174,9 @@ browser and its history (`state.ts`, `trailed`), "Darstellung", "Tempo" and the 
   all photos by day, newest first, thumbnails loaded as they come near. Upload (several files), the state of the
   upload ("N von M gesichert"), pose filter, size. Marking as everywhere; the card's ⋯ compares two, changes day and
   time, downloads, deletes (also Delete, once per press) and downloads the archive.
-- Both pages take image files dragged from the computer anywhere onto the window (`PhotoDrop` on `FileDrop`, also
-  without any photo yet), the same way as "Fotos hochladen" (`takeProgressPhotos`: same queue, dates, errors, and on
-  "Alle Fotos" the pose filter goes back to "Alle"). What is no image is refused in one toast, the images of the same
-  drop are taken. Nothing is taken while a dialog or window is open.
+- Both pages take image files dragged from the computer anywhere onto the window, also without any photo yet
+  (`ProgressDrop`, the same way as "Fotos hochladen": `takeProgressPhotos`, and on "Alle Fotos" the pose filter goes back
+  to "Alle").
 - A click opens a photo in a window (`shared/PhotoWindow.tsx`, also on "Gewicht"): day and time, share, download,
   delete, and its pose, each change with "Rückgängig".
 - Photos are not blurred on a computer. A big image that cannot be loaded shows the thumbnail with "Nur Vorschau".

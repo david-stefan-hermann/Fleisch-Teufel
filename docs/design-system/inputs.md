@@ -240,7 +240,8 @@ sets its own `autoComplete` (`username`, `current-password`, `new-password`, `em
 
 ### A file from the device (photo library, camera app, backup, pack)
 
-`FileInput` (hidden) behind a visible `Button`; the hidden e-mail of a password form is `UsernameHint`
+`FileInput` (hidden) behind a visible `Button`; the hidden e-mail of a password form is `UsernameHint`. `disabled` whenever
+the button is: in the desktop variant a field for images also takes dragged files ([desktop.md](desktop.md))
 
 **Never:** a raw `<input type="file">`
 

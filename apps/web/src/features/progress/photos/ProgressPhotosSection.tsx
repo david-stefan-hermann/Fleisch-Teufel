@@ -6,7 +6,7 @@ import { PhotoTile } from '@/components/PhotoTile';
 import { FooterRow } from '@/components/tappable';
 import { fmt1, fmtDayDot } from '@/lib/format';
 import { usePhotoDays, useTrendOn } from './hooks';
-import { revealItem } from './parts';
+import { ProgressDrop, revealItem } from './parts';
 import { ProgressImage } from './ProgressImage';
 import { useRevealed } from './reveal';
 import { pickProgressPhotos } from './upload';
@@ -23,6 +23,7 @@ export function ProgressPhotosSection() {
   const days = usePhotoDays();
   const trendOn = useTrendOn();
   const revealed = useRevealed();
+  const toList = () => void navigate({ to: '/progress/photos' });
   const count = days?.reduce((n, d) => n + d.photos.length, 0) ?? 0;
   return (
     <Section
@@ -35,13 +36,14 @@ export function ProgressPhotosSection() {
             {
               kind: 'add',
               label: 'Fotos hochladen',
-              onSelect: () => pickProgressPhotos(db, () => void navigate({ to: '/progress/photos' })),
+              onSelect: () => pickProgressPhotos(db, toList),
             },
             count > 0 && revealItem(revealed),
           ]}
         />
       }
     >
+      <ProgressDrop onPick={toList} />
       {days && days.length > 0 && (
         <>
           <ul

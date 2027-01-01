@@ -1,5 +1,6 @@
 import { IconAdd, IconClose } from '@/components/icons';
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { FileDrop } from '@/components/FileDrop';
 import { choiceHoverClass } from '@/components/tappable';
 import { MealPhoto } from '@/components/MealPhoto';
 import { PhotoBadge } from '@/components/PhotoBadge';
@@ -22,7 +23,7 @@ export interface StripPhoto {
 /**
  * The photos of a meal analysis: the chosen one large, below them the thumbnails (tap shows one
  * large, X removes it) and a "+" tile while there is room. One photo without "+" looks like a single
- * photo. `children` lie over the large photo (the analysis overlay).
+ * photo. Files dropped on it (desktop variant) go the way of the "+". `children` lie over the large photo (the analysis overlay).
  *
  * `tone="onPhoto"`: the photos taken so far over a camera picture (the photo sheet): only the 64 px
  * thumbnails with a white rim, each with its X; no large photo, no "+" (the camera bar adds). Its
@@ -67,6 +68,7 @@ function AnalysisStrip({
   const removed = useFocusAfterRemove(list, photos);
   return (
     <div className={cn('grid gap-2', className)}>
+      {canAdd && <FileDrop multiple disabled={busy} opens={() => onAdd?.()} />}
       {shown && (
         <div className="relative overflow-hidden rounded-lg border border-border/70">
           <MealPhoto

@@ -1,5 +1,6 @@
 import { addDays, dateRange, type ISODate } from '@ft/shared';
 import { useRef, useState, type PointerEvent, type ReactNode } from 'react';
+import { ActionTile } from '@/components/ActionTile';
 import { AmountField } from '@/components/desktop/AmountField';
 import { CalendarHeatmap, HeatScale } from '@/components/desktop/CalendarHeatmap';
 import { CalendarRoll, ROLL_ROW, useRollFocus } from '@/components/desktop/CalendarRoll';
@@ -16,7 +17,7 @@ import { DesktopPage, DesktopPageTools } from '@/components/desktop/DesktopPage'
 import { DetailBlock, DetailPanel } from '@/components/desktop/DetailPanel';
 import { dragRows, rowBelow } from '@/components/desktop/drag';
 import { FieldCheck } from '@/components/desktop/FieldCheck';
-import { FileDrop } from '@/components/desktop/FileDrop';
+import { FileDrop } from '@/components/FileDrop';
 import { FillCard } from '@/components/desktop/FillCard';
 import { PhotoArrows } from '@/components/desktop/PhotoArrows';
 import { PhotoPanes } from '@/components/desktop/PhotoPanes';
@@ -78,7 +79,7 @@ import {
   WeekGridHead,
   WeekGridRow,
 } from '@/components/desktop/WeekGrid';
-import { IconCopy, IconDiary, IconSynced, IconWeight } from '@/components/icons';
+import { IconCopy, IconDiary, IconLibrary, IconSynced, IconWeight } from '@/components/icons';
 import { MonthGrid, MonthWeekdays } from '@/components/MonthGrid';
 import { Page, Section, SectionBody } from '@/components/Page';
 import { TextField } from '@/components/Field';
@@ -660,7 +661,6 @@ function PhotoDemo({ end }: { end: ISODate }) {
   const [size, setSize] = useState(100);
   const [index, setIndex] = useState(0);
   const [mark, setMark] = useState(addDays(end, -20));
-  const [dropping, setDropping] = useState(false);
   const days = [addDays(end, -40), addDays(end, -20), end];
   return (
     <>
@@ -671,16 +671,17 @@ function PhotoDemo({ end }: { end: ISODate }) {
           </FillCard>
         </div>
       </Block>
-      <Block name="FileDrop" use="Dateien vom Rechner auf eine Seite ziehen">
-        <Button variant="outline" aria-pressed={dropping} onClick={() => setDropping(!dropping)}>
-          Ablegen annehmen
-        </Button>
-        {dropping && (
-          <FileDrop
-            label="Dateien hier ablegen"
-            onFiles={(files) => notify.success(`${files.length} abgelegt`)}
-          />
-        )}
+      <Block name="FileDrop, FileDropLayer" use="Fotos vom Rechner auf einen Platz ziehen">
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <FileDrop multiple onFiles={(files) => notify.success(`${files.length} abgelegt`)} />
+            <ActionTile icon={<IconLibrary aria-hidden />} label="Mehrere Fotos" className="w-full" />
+          </div>
+          <div>
+            <FileDrop onFiles={() => notify.success('Foto abgelegt')} />
+            <ActionTile icon={<IconLibrary aria-hidden />} label="Ein Foto" className="w-full" />
+          </div>
+        </div>
       </Block>
       <Block name="SizeSlider" use="Größe von Fotos">
         <SizeSlider value={size} min={40} max={300} fit={100} text={`${size} %`} onChange={setSize} />

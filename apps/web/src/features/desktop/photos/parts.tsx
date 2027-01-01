@@ -1,14 +1,13 @@
 import { hasPose, posesInUse, type ISODate, type ProgressPhoto } from '@ft/shared';
 import { useMemo } from 'react';
 import { ChoiceChips } from '@/components/ChoiceChips';
-import { FileDrop } from '@/components/desktop/FileDrop';
 import { IconUpload } from '@/components/icons';
 import { EmptyState } from '@/components/Page';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { useDb } from '@/app/session';
 import { useOfferedPoses } from '@/features/progress/photos/hooks';
-import { pickProgressPhotos, takeProgressPhotos } from '@/features/progress/photos/upload';
+import { pickProgressPhotos } from '@/features/progress/photos/upload';
 import { useDesk } from '../data/deskData';
 import { photoPose } from './state';
 
@@ -57,12 +56,6 @@ export function NoPhotos() {
       </Button>
     </EmptyState>
   );
-}
-
-/** Photos dragged onto a photo page go the way of its button "Fotos hochladen"; `onPick` as there. */
-export function PhotoDrop({ onPick }: { onPick?: () => void }) {
-  const db = useDb();
-  return <FileDrop label="Fotos hier ablegen" onFiles={(files) => takeProgressPhotos(db, files, onPick)} />;
 }
 
 /** Behind the date of a photo that does not lie in the chosen period. */

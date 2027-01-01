@@ -8,6 +8,7 @@
  */
 import { MAX_PROGRESS_BYTES, takenAtOf } from '@ft/shared';
 import { useSyncExternalStore } from 'react';
+import { isImageFile, onlyImages } from '@/lib/imageFiles';
 import { notify } from '@/lib/notify';
 import type { UserDb } from '@/db/dexie';
 import { addProgressPhoto } from '@/db/progressPhotos';
@@ -119,16 +120,12 @@ export function clearSessionPhotos() {
   if (state.added.length) update({ added: [] });
 }
 
-/** By type, else by name (a HEIC often has no type outside Safari). */
-const isImageFile = (f: File) => f.type.startsWith('image/') || /\.(heic|heif|jpe?g|png|webp)$/i.test(f.name);
-
 /**
  * The files a person chose or dropped: what is no image is refused in one message, the images are
  * queued. `onPicked` runs when there are images, before they are read.
  */
 export function takeProgressPhotos(db: UserDb, files: readonly File[], onPicked?: () => void) {
-  const images = files.filter(isImageFile);
-  if (images.length < files.length) notify.error('Nur Bilder können hochgeladen werden');
+  const images = onlyImages(files);
   if (images.length === 0) return;
   onPicked?.();
   void addProgressFiles(db, images);

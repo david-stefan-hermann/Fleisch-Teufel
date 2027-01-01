@@ -2715,8 +2715,8 @@ export function DesignPage() {
           </div>
         </Piece>
         <Piece
-          name="CameraControls, ShutterButton, on-photo, FileInput"
-          use="Leiste unter dem Kamerabild: Mediathek, Auslöser, Licht; verstecktes Dateifeld"
+          name="CameraControls, ShutterButton, on-photo, FileInput, FileDrop"
+          use="Leiste unter dem Kamerabild: Mediathek, Auslöser, Licht; verstecktes Dateifeld, am Rechner auch Ablegen"
         >
           <div className="relative h-36 rounded-lg bg-photo-bg">
             <PhotoBadge className="absolute top-3 left-1/2 -translate-x-1/2">

@@ -20,6 +20,7 @@ import { useDb } from '@/app/session';
 import { BarcodeScanSheet } from '@/components/BarcodeScanSheet';
 import { ConflictBanner } from '@/components/ConflictBanner';
 import { DiscardDialog } from '@/components/DiscardDialog';
+import { FileDrop } from '@/components/FileDrop';
 import { LabelCaptureSheet } from '@/components/LabelCaptureSheet';
 import { ItemList, ItemRow } from '@/components/ItemRow';
 import { NumberField } from '@/components/NumberField';
@@ -421,11 +422,14 @@ function CustomFoodForm({ record: food, initial, conflict }: EditorFormProps<Own
           <PageMeta badges={<Badge variant="secondary">Kopie von „{draft.copyOf}“</Badge>} />
         )}
         {ai !== 'loading' && ai !== 'off' && (
-          <LabelEntry
-            compact={!isNew || draft.fromLabel === true || draft.copyOf !== undefined}
-            offline={ai === 'offline'}
-            onOpen={() => setLabelOpen(true)}
-          />
+          <>
+            <FileDrop multiple disabled={ai === 'offline'} opens={() => setLabelOpen(true)} />
+            <LabelEntry
+              compact={!isNew || draft.fromLabel === true || draft.copyOf !== undefined}
+              offline={ai === 'offline'}
+              onOpen={() => setLabelOpen(true)}
+            />
+          </>
         )}
         <Section>
           <SectionBody>
