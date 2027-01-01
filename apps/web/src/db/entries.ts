@@ -869,9 +869,12 @@ export async function logParts(
   target: LogTarget,
 ): Promise<string[]> {
   const ids: string[] = [];
+  // One running log time: parts logged within the same millisecond keep their order.
+  const start = Date.now();
   await db.transaction('rw', [db.foodEntries, db.diaryMeals, db.meals, db.outbox], async () => {
     for (const p of parts) {
-      if (p.kind === 'entry') ids.push(...(await logItems(db, p.items, target)));
+      const loggedAt = start + ids.length;
+      if (p.kind === 'entry') ids.push(...(await logItems(db, p.items, target, { loggedAt })));
       else
         ids.push(
           ...(await logItems(db, p.items, target, {
@@ -879,6 +882,7 @@ export async function logParts(
             groupName: p.groupName ?? (p.mealId ? null : 'Meal'),
             aiAnalysisId: p.aiAnalysisId,
             photoIds: p.photoIds,
+            loggedAt,
           })),
         );
     }
