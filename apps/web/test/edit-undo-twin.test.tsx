@@ -695,7 +695,12 @@ const twins: Record<string, Twin> = {
     prepare: async () => {
       await db.aiQueue.add(reviewOf(kept.meal));
     },
-    save: () => pickHeadItem('„Montagsbowl“ aktualisieren'),
+    // Another total amount: the update asks first.
+    save: async () => {
+      await pickHeadItem('„Montagsbowl“ aktualisieren');
+      const question = within(await screen.findByRole('dialog'));
+      await act(async () => fireEvent.click(question.getByRole('button', { name: 'Aktualisieren' })));
+    },
     message: '„Montagsbowl“ geändert',
     what: '„Montagsbowl“',
     newer: () => patchRecord(db, 'meals', kept.meal, { name: 'Freitagsbowl' }),
@@ -1020,7 +1025,7 @@ describe('„…“ aktualisieren', () => {
       await t.prepare?.();
       await open(t.href());
       let last = await headItem(/“ aktualisieren$/);
-      if (name === MEAL) {
+      if (name === MEAL || name === REVIEW) {
         // Another total amount: the update asks first.
         await act(async () => fireEvent.click(last));
         last = await within(await screen.findByRole('dialog')).findByRole('button', {

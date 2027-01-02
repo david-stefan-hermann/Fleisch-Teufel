@@ -298,6 +298,54 @@ describe('moving entries into a new meal', () => {
     expect((await readDay(d, DATE)).map((m) => [m.name, m.eatenAt])).toEqual([['Mittagessen', at(8)]]);
   });
 
+  /** The day's meals as the diary shows them: name and minute. */
+  const shownDay = async (d: UserDb) =>
+    (await readDay(d, DATE)).map((m) => [m.name, new Date(m.eatenAt).toTimeString().slice(0, 5)]);
+  const meal = (d: UserDb, id: string, name: string, slot: number, eatenAt: number) =>
+    saveRecord(d, 'diaryMeals', { id, date: DATE, name, eatenAt, slot, timeEdited: false, bolus: null });
+
+  it('stands below the meal it came from, one minute later, when both would have the same time', async () => {
+    const d = db();
+    await meal(d, 'snacks', 'Snacks', 3, at(14, 5));
+    const own = { meal: 3, diaryMealId: 'snacks' };
+    await oldEntry(d, 3, at(14, 5), own);
+    const b = await oldEntry(d, 3, at(14, 5), own);
+    await moveEntriesToNewDiaryMeal(d, DATE, [b.id], 'Abendessen');
+    expect(await shownDay(d)).toEqual([
+      ['Snacks', '14:05'],
+      ['Abendessen', '14:06'],
+    ]);
+  });
+
+  it('steps over several meals at consecutive minutes', async () => {
+    const d = db();
+    await meal(d, 'snacks', 'Snacks', 3, at(14, 5) + 30_000);
+    await meal(d, 'later', 'Mittagessen', 1, at(14, 6));
+    await oldEntry(d, 1, at(14, 6), { meal: 1, diaryMealId: 'later' });
+    const own = { meal: 3, diaryMealId: 'snacks' };
+    await oldEntry(d, 3, at(14, 5), own);
+    const b = await oldEntry(d, 3, at(14, 5) + 10_000, own);
+    await moveEntriesToNewDiaryMeal(d, DATE, [b.id], 'Abendessen');
+    expect(await shownDay(d)).toEqual([
+      ['Snacks', '14:05'],
+      ['Mittagessen', '14:06'],
+      ['Abendessen', '14:07'],
+    ]);
+  });
+
+  it('stays in the last minute of its app day, behind the meal it came from', async () => {
+    const d = db();
+    const last = eatenAtOf(DATE, 4, 59, true);
+    await meal(d, 'snacks', 'Snacks', 3, last);
+    const own = { meal: 3, diaryMealId: 'snacks' };
+    await oldEntry(d, 3, last, own);
+    const b = await oldEntry(d, 3, last, own);
+    await moveEntriesToNewDiaryMeal(d, DATE, [b.id], 'Abendessen');
+    const day = await readDay(d, DATE);
+    expect(day.map((m) => m.name)).toEqual(['Snacks', 'Abendessen']);
+    expect(day[1]!.eatenAt).toBe(last + 1);
+  });
+
   it('takes a group whole, at the time of its youngest entry', async () => {
     const d = db();
     const a = await oldEntry(d, 1, at(12), { groupId: 'g' });

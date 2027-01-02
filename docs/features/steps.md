@@ -56,8 +56,8 @@ Paths are relative to `apps/web/src` unless they start with `apps/`, `packages/`
 - Mehr → Schritte (`StepsSettingsPage`): the access is the building block `AccessSetup`, shared with Mehr → Blutzucker
   ([design system](../design-system/pages-and-heads.md)): the token shown once; replace and delete with a dialog; the
   shortcut's actions as numbered steps under "Einrichten". Only here: "Jetzt abrufen" (iPhone), "Letzte Abrufe" and
-  "Eintragen ab" (saved when the field is left and when leaving the page;
-  follows the record while untouched).
+  "Eintragen ab" (saved when the field is left and when leaving the page,
+  with "Eintragen ab geändert" and "Rückgängig"; follows the record while untouched).
 
 ## Fetching on the iPhone
 

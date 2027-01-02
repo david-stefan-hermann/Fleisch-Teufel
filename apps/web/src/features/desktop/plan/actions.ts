@@ -46,11 +46,12 @@ import {
   type PlannedEntry,
   type PlanPlace,
 } from '@/db/plan';
+import { deleteRecord } from '@/db/write';
 import type { FoundDish } from '@/features/foods/foodPick';
 import { getFood, rememberFood } from '@/foods/foodService';
 import { fmt0, fmtDayDot, fmtDayLong } from '@/lib/format';
 import { notify, notifyCopied } from '@/lib/notify';
-import { notifyChanged } from '@/lib/notifyChanged';
+import { notifyChanged, notifyNewSaved } from '@/lib/notifyChanged';
 import { amountOf, placeName } from './week';
 
 export interface PlanBasis {
@@ -290,6 +291,6 @@ export const itemsOf = (planned: readonly PlannedEntry[], eaten: readonly FoodEn
   ...eaten,
 ];
 export async function saveChosen({ db }: PlanBasis, name: string, items: readonly MealItem[]) {
-  await saveMealFromItems(db, name, items, null);
-  notify.success(`„${name}“ gespeichert`);
+  const id = await saveMealFromItems(db, name, items, null);
+  notifyNewSaved(db, name, () => deleteRecord(db, 'meals', id));
 }

@@ -37,7 +37,10 @@ footer of a page without toasts); never a hand-tinted box
 `notifyCopied(name)` („„…“ kopiert“, everywhere the same); after a log into the diary `notifyLogged(db, table, ids, what)`
 (`lib/notifyLogged.ts`), never an own text or undo; after a save over
 stored values `notifyChanged(db, what, change)` (`lib/notifyChanged.ts`), after "Speichern" in the editor of a
-thing kept for reuse and after „„…“ aktualisieren“ `notifySaved(db, name, change)` (same file); after a weight `notifyWeight`, in the onboarding `notifyWeightReplaced`
+thing kept for reuse and after „„…“ aktualisieren“ `notifySaved(db, name, change)` (same file); a setting that applies at once `useSaveSetting()` (`hooks/useSaveSetting.ts`,
+on phone and desktop, never for appearance); a meal or training newly saved from what is there ("Als Meal speichern",
+"Als Training speichern") `notifyNewSaved(db, name, undo)` (`lib/notifyChanged.ts`: „„…“ gespeichert“, on the desktop
+with "Rückgängig", on the phone without); after a weight `notifyWeight`, in the onboarding `notifyWeightReplaced`
 (`lib/notifyWeight.ts`); never `sonner` directly. The one `Toaster` (`main.tsx`,
 config `TOASTER_PROPS`): card surface at the bottom, 56 px with or without an action; "Rückgängig" is a quiet
 underlined word (ghost `Button size="sm"`, 46 px hit area); no X (it leaves by itself or by a swipe down or

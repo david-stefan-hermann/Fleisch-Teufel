@@ -1,10 +1,12 @@
 import type { ExerciseEntry, ISODate } from '@ft/shared';
-import { notify, notifyCopied } from '@/lib/notify';
+import { notifyCopied } from '@/lib/notify';
+import { notifyNewSaved } from '@/lib/notifyChanged';
 import { useDb } from '@/app/session';
 import { HeadMenu } from '@/components/HeadMenu';
 import type { PhoneTarget } from '@/features/desktop/frame/shellContext';
 import { copyTrainingToClipboard, type TrainingClipboard, type TrainingPart } from '@/db/clipboard';
 import { MAX_TRAINING_ITEMS, saveTrainingFromEntries, trainingItemsFromEntries } from '@/db/entries';
+import { deleteRecord } from '@/db/write';
 import { fmtDate } from '@/lib/format';
 import { useRememberLogStart } from '@/lib/logFlow';
 import { logCopiesWithUndo, removeTrainingsWithUndo } from './ExerciseCard';
@@ -81,8 +83,8 @@ export function TrainingCardMenu({
             // A saved training holds at most `MAX_TRAINING_ITEMS` activities.
             disabled: count > MAX_TRAINING_ITEMS,
             onSaveNew: async (saveAs) => {
-              await saveTrainingFromEntries(db, saveAs, trainings);
-              notify.success(`„${saveAs}“ gespeichert`);
+              const id = await saveTrainingFromEntries(db, saveAs, trainings);
+              notifyNewSaved(db, saveAs, () => deleteRecord(db, 'exerciseTemplates', id));
             },
           },
         },

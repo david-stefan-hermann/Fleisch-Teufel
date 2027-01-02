@@ -70,7 +70,7 @@ Quellen:
 | Tagebuch, Notiz                                               | ja (speichert beim Tippen)                  | teilweise (nur wenn geleert, so gewollt) |
 | Einkaufslisten                                                | ja (auf der Übersicht nicht für Umbenennen) | ja, im ⋯ statt als Toast (so gewollt)    |
 | Meals, Trainings, Eigene (Handy und Desktop), Gewichte, Fotos | entfällt                                    | ja                                       |
-| Wochenplan (Desktop)                                          | entfällt                                    | ja; **"Meal speichern" ohne**            |
+| Wochenplan (Desktop)                                          | entfällt                                    | ja                                       |
 | Tagebuch-Tabelle (Desktop), Menge                             | Neuladen nicht geprüft                      | ja                                       |
 | Hochgeladene Assistent-Figuren                                | entfällt                                    | **nein** (Rückfrage statt Rückgängig)    |
 
@@ -78,31 +78,30 @@ Quellen:
 
 - Notiz: `features/diary/NoteCard.tsx:195`, `docs/features/diary.md:318`
 - Einkaufslisten: `features/shopping/useEntryField.ts:68`, `features/shopping/ShoppingListsPage.tsx:45`, `docs/features/shopping.md:36`
-- Wochenplan: `features/desktop/plan/actions.ts:294`
+- Neu gespeichert am Desktop: `lib/notifyChanged.ts` (`notifyNewSaved`); die Sport-Seite zeigt beim Speichern "Gespeichert als …" im Formular statt eines Toasts (er läge über "Eintragen"), dort bleibt es so
 - Figuren: `features/assistant/skins/UploadedSkins.tsx:118`
 
 ## Einstellung
 
 **Regel:** mit "Speichern": Frage, Rückgängig, unberührte Felder folgen anderen Geräten. Sofort wirkend: Rückgängig (außer Aussehen).
 
-| Seite                                                      | Frage                        | Rückgängig               | Konflikt                                                |
-| ---------------------------------------------------------- | ---------------------------- | ------------------------ | ------------------------------------------------------- |
-| "Ziele"                                                    | ja                           | ja                       | teilweise (unberührtes folgt, sonst gewinnt das eigene) |
-| "Profil"                                                   | ja                           | ja                       | **nein** (siehe "Versehen")                             |
-| Einrichtung ("Ziele neu berechnen")                        | **nein** (auch kein Entwurf) | ja                       | nicht geprüft                                           |
-| "Tagesbeginn", "Erinnerung", "Mahlzeiten-Namen"            | entfällt                     | ja                       | entfällt                                                |
-| "Mehr": Training und Schritte anrechnen                    | entfällt                     | **nein**                 | entfällt                                                |
-| Schritte: "Eintragen ab"                                   | entfällt                     | **nein** ("Gespeichert") | entfällt                                                |
-| Aussehen                                                   | entfällt                     | nein (so vorgeschlagen)  | entfällt                                                |
-| Desktop: Karten auf "Einstellungen" und "Bedarf und Ziele" | entfällt                     | ja                       | entfällt                                                |
+| Seite                                                      | Frage                        | Rückgängig              | Konflikt                                                |
+| ---------------------------------------------------------- | ---------------------------- | ----------------------- | ------------------------------------------------------- |
+| "Ziele"                                                    | ja                           | ja                      | teilweise (unberührtes folgt, sonst gewinnt das eigene) |
+| "Profil"                                                   | ja                           | ja                      | ja                                                      |
+| Einrichtung ("Ziele neu berechnen")                        | **nein** (auch kein Entwurf) | ja                      | nicht geprüft                                           |
+| "Tagesbeginn", "Erinnerung", "Mahlzeiten-Namen"            | entfällt                     | ja                      | entfällt                                                |
+| "Mehr": Training und Schritte anrechnen                    | entfällt                     | ja                      | entfällt                                                |
+| Schritte: "Eintragen ab"                                   | entfällt                     | ja                      | entfällt                                                |
+| Aussehen                                                   | entfällt                     | nein (so vorgeschlagen) | entfällt                                                |
+| Desktop: Karten auf "Einstellungen" und "Bedarf und Ziele" | entfällt                     | ja                      | entfällt                                                |
 
 Quellen:
 
 - "Ziele": `features/goals/GoalsPage.tsx:139`
 - "Profil": `features/more/ProfilePage.tsx:43`
 - Einrichtung: `features/goals/OnboardingPage.tsx:87` (kein Wächter)
-- "Mehr": `features/more/MorePage.tsx:207`, `:218`
-- "Eintragen ab": `features/steps/StepsSettingsPage.tsx:218`
+- "Mehr" und "Eintragen ab": `hooks/useSaveSetting.ts`, `features/steps/StepsSettingsPage.tsx`
 - Desktop: `features/desktop/shared/useSaveSetting.ts:17`, `features/desktop/goals/BodyCard.tsx:43`
 
 ## Entschieden (2027-01-02)
@@ -136,17 +135,17 @@ Quellen:
 
 **V6. Schalter ohne "Rückgängig".** Am Handy wirken "Training aufs Ziel anrechnen" und "Schritte aufs Ziel anrechnen" ohne Toast, am Desktop mit. "Eintragen ab" sagt nur "Gespeichert".
 
-- [x] Alle drei mit "Rückgängig", Aussehen weiter ohne. (Empfehlung) klein
+- [x] Alle drei mit "Rückgängig", Aussehen weiter ohne. (Empfehlung) klein, umgesetzt
 - [ ] So lassen.
 
 **V7. Meal aktualisieren bei stark geänderter Menge.** In der Gruppe fragt die App nach, in der Prüfung einer KI-Analyse nicht (`features/diary/DiaryGroupPage.tsx:255`, `features/ai/ReviewStep.tsx:352`).
 
-- [x] Auch in der Prüfung fragen. (Empfehlung) klein
+- [x] Auch in der Prüfung fragen. (Empfehlung) klein, umgesetzt
 - [ ] So lassen.
 
 **V8. Neues Meal gespeichert.** Aus den Listen am Desktop gibt es "Rückgängig", am Handy und im Wochenplan nicht. Am Handy ist das gewollt (`docs/features/meals-and-foods.md:93`).
 
-- [x] Desktop überall mit "Rückgängig" (auch Wochenplan), Handy so lassen. (Empfehlung) klein
+- [x] Desktop überall mit "Rückgängig" (auch Wochenplan), Handy so lassen. (Empfehlung) klein, umgesetzt (außer Sport-Seite)
 - [ ] Nirgends "Rückgängig" für Neues. klein
 - [ ] Überall "Rückgängig" für Neues. mittel
 
@@ -165,7 +164,7 @@ Quellen:
 - [x] So lassen, selten. (Empfehlung)
 - [ ] Hinweis wie bei den Editoren. mittel
 
-## Versehen (ohne Entscheidung zu beheben)
+## Versehen (ohne Entscheidung zu beheben, beide behoben)
 
 1. Nach dem Umbenennen einer Gruppe nennt "Änderungen verwerfen?" den alten Namen: `features/diary/DiaryGroupPage.tsx:554` (`name={data.name}` statt `name`), ebenso beim Trainings-Paket `features/diary/DiaryTrainingPage.tsx:445` (`title` statt `name`).
 2. "Profil" übernimmt Änderungen eines anderen Geräts nicht: Das unberührte Formular zeigt die alten Werte, "Speichern" wird aktiv und würde die neuen überschreiben. `features/more/ProfilePage.tsx:34` und `:43`; Abhilfe wie in "Ziele" mit `useFollowStored`.

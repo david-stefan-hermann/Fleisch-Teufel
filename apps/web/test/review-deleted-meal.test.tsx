@@ -123,6 +123,8 @@ describe('AI review with a saved meal deleted on another device', () => {
   });
 
   it('"aktualisieren" chosen before the deletion arrived saves a new meal instead', async () => {
+    // A total close to the review's: the update asks nothing.
+    await sessionDb.meals.update('m1', { items: [{ ...oldItem, grams: 200 }] });
     render(<ResultEditor item={item} busy={false} onClose={() => {}} />);
     const update = await headItem(/aktualisieren$/);
     // The deletion is stored, the open menu has not heard of it yet: the tap acts on a fresh read.
@@ -140,5 +142,19 @@ describe('AI review with a saved meal deleted on another device', () => {
     const [entry] = await sessionDb.foodEntries.toArray();
     expect(entry).toMatchObject({ mealId: null, groupName: 'Nudeln' });
     expect(await sessionDb.meals.get('m1')).toMatchObject({ deleted: true, items: [{ name: 'Hafer' }] });
+  });
+});
+
+describe('AI review updating its saved meal with a strongly changed total', () => {
+  it('asks first, as the diary group page does', async () => {
+    render(<ResultEditor item={item} busy={false} onClose={() => {}} />);
+    fireEvent.click(await headItem(/aktualisieren$/));
+    const question = await screen.findByRole('dialog', { name: '„Nudeln“ aktualisieren?' });
+    expect(question.textContent).toMatch(/von 100\sg auf 200\sg/);
+    expect(await sessionDb.meals.get('m1')).toMatchObject({ items: [{ name: 'Hafer' }] });
+    fireEvent.click(within(question).getByRole('button', { name: 'Aktualisieren' }));
+    await waitFor(async () =>
+      expect(await sessionDb.meals.get('m1')).toMatchObject({ items: [{ name: 'Nudeln gekocht' }] }),
+    );
   });
 });

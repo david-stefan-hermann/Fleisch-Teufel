@@ -41,6 +41,8 @@ Paths are relative to `apps/web/src` unless they start with `packages/` or `docs
   "Ziele geändert"). "Rückgängig" takes back everything of the save. What another device changes meanwhile
   is taken over by everything not changed here (`useFollowStored`, macro plan and targets each on their own), so saving
   never writes an old target back.
+- Both forms write only what was edited there; every untouched field follows the stored settings, also a change on
+  another device.
 - Number ranges of the profile, the onboarding and the goals come from the schemas (`LIMITS`, `rangeError` in
   `lib/limits.ts`), never as numbers of their own: a height is 50 to 272 cm in the profile and the onboarding alike. The
   range stands under the field once it is left (`deferError`); while a value is refused, "Speichern", "Weiter" and the

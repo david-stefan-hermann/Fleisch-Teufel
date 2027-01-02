@@ -11,7 +11,7 @@ import { saveMealFromEntries } from '@/db/entries';
 import { deleteRecord, restoreRecord } from '@/db/write';
 import { OWN_NAMES_FULL } from '@/lib/meals';
 import { notify, notifyCopied } from '@/lib/notify';
-import { notifyChanged } from '@/lib/notifyChanged';
+import { notifyChanged, notifyNewSaved } from '@/lib/notifyChanged';
 import { notifyLogged } from '@/lib/notifyLogged';
 
 /** Copies a diary row (swipe right) and says so; replaces what was copied before. */
@@ -70,8 +70,8 @@ export async function saveMealWithToast(
   name: string,
   entries: readonly FoodEntry[],
 ): Promise<void> {
-  await saveMealFromEntries(db, name, entries);
-  notify.success(`„${name}“ gespeichert`);
+  const id = await saveMealFromEntries(db, name, entries);
+  notifyNewSaved(db, name, () => deleteRecord(db, 'meals', id));
 }
 
 /** Names a meal (`chooseMealName`: a new name is kept for the picker too) with an undo toast. */
