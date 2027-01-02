@@ -208,6 +208,8 @@ test('a whole training offline, reloaded on the way, ends once in the diary', as
   await expect(clock(page)).toHaveText(/^40:/);
   await tick(page, 'Rudern, Satz 1').click();
   await expect(tick(page, 'Rudern, Satz 1')).toBeChecked();
+  // The tick shows at once; the value turns bold when the set is saved.
+  await expect(field(page, 'Rudern, Satz 1, Last')).toHaveClass(/font-semibold/);
   await page.reload();
   await expect(tick(page, 'Rudern, Satz 1')).toBeChecked({ timeout: 30_000 });
   await expect(clock(page)).toHaveText(/^4\d:/);

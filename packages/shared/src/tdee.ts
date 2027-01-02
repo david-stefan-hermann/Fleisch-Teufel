@@ -80,6 +80,20 @@ export function goalKindOf(settings: { goalKind?: GoalKind | null; weeklyRateKg:
 }
 
 /**
+ * What choosing `goalKind` today writes into `settings.goalSince`: the day, when the direction changes (losing, keeping,
+ * gaining; the two gains are one), else nothing. The very first choice writes nothing either: it starts with the first goal.
+ */
+export function goalSinceOf(
+  prev: { goalKind?: GoalKind | null; weeklyRateKg: number; onboardedAt: number | null } | undefined,
+  goalKind: GoalKind,
+  today: string,
+): { goalSince?: string } {
+  if (!prev || (!prev.goalKind && prev.onboardedAt === null)) return {};
+  const way = (kind: GoalKind) => (kind.startsWith('gain') ? 'gain' : kind);
+  return way(goalKindOf(prev)) === way(goalKind) ? {} : { goalSince: today };
+}
+
+/**
  * Whether the person wants to lose weight, for `kcalVerdict`. Goal records carry no kind, so the present goal
  * judges every day, past ones too.
  */

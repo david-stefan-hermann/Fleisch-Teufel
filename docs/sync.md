@@ -149,6 +149,9 @@ Datensatz ganz speichern.
 Formular, damit der Datensatz eines anderen Geräts nie abgelehnt wird; passen die Grenzen nicht zusammen, gilt beim Lesen der
 Standard. Für ältere App-Versionen gilt „Unbekannte Felder der Einstellungen allgemein“ weiter unten.
 
+`settings.goalSince` (Migration `0038`, Datum, `null` = seit dem ersten Ziel): der Tag, an dem die Zielart gewechselt hat. Ein
+Gerät mit älterer App setzt das Feld beim Wechsel nicht, dann gilt weiter der alte Anfang.
+
 ### Aussehen der App (`settings.look`)
 
 `settings.look` (jsonb, Migration `0034`, `null` = noch nichts gewählt) hält, wie die App auf allen Geräten des Kontos

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PeriodProvider } from '@/components/desktop/period';
 import { UserDb } from '@/db/dexie';
 import { deleteWeights, restoreWeights, writeWeight } from '@/db/weights';
+import { weightState } from '@/features/desktop/overview/weightGoal';
 import { buildDeskData, daysOf, type DeskData } from '@/features/desktop/data/deskData';
 import { DeskDataProvider, DeskGate } from '@/features/desktop/data/DeskDataProvider';
 import { WeightDialog } from '@/features/desktop/shared/WeightDialog';
@@ -138,6 +139,35 @@ describe('figures', () => {
     const f = forecastOf(d, addDays(TODAY, -29), TODAY, 14);
     expect([f.chart, f.end, curveOf(f.chart, TODAY)]).toEqual([null, null, []]);
     expect(f.range[0]).toBeLessThan(f.range[1]);
+  });
+});
+
+describe('the way to the target weight', () => {
+  const point = (date: string, kg: number) => ({ date, kg });
+  const state = (validFrom: string[], over: Partial<DeskData> = {}) =>
+    weightState({
+      today: TODAY,
+      settings: { targetWeightKg: 80, goalSince: null },
+      goals: validFrom.map((d) => ({ validFrom: d, deleted: false })),
+      trend: [point('2016-03-01', 70), point('2021-05-01', 76), point('2026-10-08', 90), point(TODAY, 86)],
+      weights: [point(TODAY, 86)],
+      forecast: () => [],
+      ...over,
+    } as unknown as DeskData)!;
+
+  it('starts when the first goal was set, not at weights of earlier years', () => {
+    const s = state(['2026-11-20', '2026-10-07']);
+    expect([s.start, s.goal!.rest, s.goal!.done]).toEqual([90, 6, 0.4]);
+  });
+
+  it('starts anew with another kind of goal', () => {
+    const settings = { targetWeightKg: 80, goalSince: addDays(TODAY, -1) } as DeskData['settings'];
+    expect(state(['2026-10-07'], { settings }).start).toBe(86);
+  });
+
+  it('starts at the last trend when nothing was weighed since, and at the first without a goal', () => {
+    expect(state([addDays(TODAY, 1)]).start).toBe(86);
+    expect(state([]).start).toBe(70);
   });
 });
 

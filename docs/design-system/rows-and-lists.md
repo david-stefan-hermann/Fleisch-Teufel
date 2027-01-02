@@ -156,7 +156,8 @@ image draws `GroupRowBody` (same file, `still`) for both. Never a `RowButton` th
 
 `SuggestionTile` (`components/SuggestionTile.tsx`) in a `SuggestionRow` (same file: caption as `ListHeading inset`;
 keeps the side margin of its card or of the page, also outside a card, and scrolls sideways inside it; an end where
-more follows fades out over 24 px, a mask, nothing over the tiles; children are `li`). Caption "Zuletzt" (meal
+more follows fades out over 24 px, a mask, nothing over the tiles; a mouse grabs the row and drags it, `components/dragScroll.ts`;
+children are `li`). Caption "Zuletzt" (meal
 card, training card), "Zuletzt · <Mahlzeit>" below "Mahlzeit hinzufügen". `picture` (`SavedPicture size="tile"`,
 `alt=""`: the title names the tile) only for a thing with a photo, at the start over both lines; the tile stays 44 px
 high and grows from at most 192 to 224 px wide, so the title keeps its room. `icon` (history, check, pin, bookmark)

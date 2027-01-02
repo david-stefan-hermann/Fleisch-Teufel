@@ -23,6 +23,7 @@ export const DEFAULT_SETTINGS: Settings = {
   targetWeightKg: null,
   weeklyRateKg: -0.5,
   goalKind: null,
+  goalSince: null,
   mealNames: [...DEFAULT_MEAL_NAMES],
   addExerciseCalories: true,
   onboardedAt: null,

@@ -1,4 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react';
+import { dragScroll } from '@/components/dragScroll';
 import { IconCheck, IconHistory, IconPinned, IconSavedItem } from '@/components/icons';
 import { ListHeading } from '@/components/Page';
 import { choiceHoverClass } from '@/components/tappable';
@@ -92,7 +93,8 @@ export function SuggestionTile({
  * the training card ("Zuletzt · <Name>" for the next meal under "Mahlzeit hinzufügen", outside a card).
  * It keeps the side margin of its card or of the page and scrolls sideways inside it; an end where more
  * follows fades out (`data-fade-start`, `data-fade-end`: a mask in `index.css`, nothing over the tiles),
- * so a cut tile is soft, never hard at the margin. Children are `li`.
+ * so a cut tile is soft, never hard at the margin. A mouse grabs the row and drags it (`dragScroll`).
+ * Children are `li`.
  */
 export function SuggestionRow({
   caption,
@@ -124,6 +126,7 @@ export function SuggestionRow({
       sizes?.disconnect();
     };
   });
+  useEffect(() => (listRef.current ? dragScroll(listRef.current) : undefined), []);
   return (
     <div>
       <ListHeading inset>{caption}</ListHeading>

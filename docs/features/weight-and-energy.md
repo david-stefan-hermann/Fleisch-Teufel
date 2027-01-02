@@ -17,6 +17,9 @@ Paths are relative to `apps/web/src` unless they start with `packages/` or `docs
 - `settings.goalKind` (null = set up before the goals existed) plus `weeklyRateKg` (computed on saving with
   `weeklyRateForGoal`; what older versions read). `goalKindOf` reads old settings by the sign of the rate;
   `currentWeeklyRate` lets the rate follow the current weight.
+- `settings.goalSince` (null = with the first goal): the day the direction of the goal changed (losing, keeping, gaining;
+  the two gains are one). Every way that writes `goalKind` adds `goalSinceOf`; a new target weight alone changes nothing.
+  The way to the target weight on the desktop overview starts there.
 - `kcalTarget` (used by `calorieGoal` and `targetFromExpenditure`): the deficit is at most 25 % of the expenditure
   (30 % from BMI 30), then `MIN_KCAL`; `clamped` is `deficit` / `minimum` (lines "Defizit begrenzt" /
   "Untergrenze" under the figure).

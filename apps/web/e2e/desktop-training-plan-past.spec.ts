@@ -338,3 +338,25 @@ test('an exercise of one day stands under "Weitere"; arrows go a day on', async 
   await expect.poll(rolled).toBe(0);
   await expect(newer).toHaveCount(0);
 });
+
+test('the dot of a band is as far from its edge as what stands at the right', async ({ page }) => {
+  const { day } = await open(page);
+  const gaps = await sheet(page).evaluate((box) => {
+    const at = (el: Element) => el.getBoundingClientRect();
+    const frame = at(box.parentElement!.querySelector('[data-today-frame]')!);
+    const dots = [...box.querySelectorAll('tr[data-block="Klimmzug"][data-line="1"] [data-band]')];
+    const past = dots.find((d) => d.closest('td[data-day]'))!;
+    const today = dots.find((d) => d.closest('td[data-today]'))!;
+    const tick = today.closest('tr')!.querySelector('[role="checkbox"]')!;
+    const cell = past.closest('td')!;
+    return {
+      today: [at(today).left - frame.left, frame.right - at(tick).right],
+      past: [
+        at(past).left - at(cell).left - cell.clientLeft,
+        parseFloat(getComputedStyle(cell.querySelector('input')!).paddingRight),
+      ],
+    };
+  });
+  expect(gaps.today[0], short(day)).toBeCloseTo(gaps.today[1]!, 0);
+  expect(gaps.past[0]).toBeCloseTo(gaps.past[1]!, 0);
+});

@@ -656,3 +656,41 @@ test('a paste right after the copy takes what was just copied', async ({ page })
   await expect(row(page, 'Suppe')).toHaveCount(2);
   await expect(row(page, 'Brot')).toHaveCount(1);
 });
+
+test('"Zuletzt" under the trainings is dragged with the mouse, letting go logs nothing', async ({ page }) => {
+  await deskAccount(page, null);
+  const sports = ['running', 'cycling', 'swimming', 'hiking', 'rowing', 'yoga'];
+  const date = await appDay(page, -2);
+  const records = sports.map((typeKey, i) => ({
+    table: 'exerciseEntries',
+    data: {
+      ...{ id: `e2e-drag-${i}`, updatedAt: Date.now() - 1000, deleted: false, date, typeKey },
+      ...{ name: `Sportart ${i}`, minutes: 30, intensity: 'moderate', met: 5, weightKg: 75, kcal: 150 },
+      loggedAt: Date.now() - 2 * 86_400_000 + i,
+    },
+  }));
+  const res = await page.request.post('/api/sync/push', { data: { records } });
+  expect(((await res.json()) as { rejected: unknown[] }).rejected).toEqual([]);
+  await page.goto('/overview');
+  await navLink(page, 'Tagebuch').click();
+  const list = page.getByRole('list', { name: 'Zuletzt und häufig eingetragene Trainings' });
+  await expect(list.getByRole('button')).toHaveCount(sports.length, { timeout: 30_000 });
+  await list.scrollIntoViewIfNeeded();
+  const left = () => list.evaluate((el) => el.scrollLeft);
+  const box = (await list.boundingBox())!;
+  const y = box.y + box.height / 2;
+  const pull = async (from: number, to: number) => {
+    await page.mouse.move(box.x + from, y);
+    await page.mouse.down();
+    await page.mouse.move(box.x + to, y, { steps: 6 });
+    await page.mouse.up();
+  };
+  await pull(200, 60);
+  expect(await left()).toBe(140);
+  await pull(60, 110);
+  expect(await left()).toBe(90);
+  // Nothing was logged on the way; a plain click still logs.
+  await expect(toast(page, 'eingetragen')).toHaveCount(0);
+  await page.mouse.click(box.x + 100, y);
+  await expect(toast(page, 'eingetragen')).toBeVisible();
+});

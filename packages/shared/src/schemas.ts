@@ -99,6 +99,8 @@ export const settingsSchema = z.object({
   weeklyRateKg: z.number().min(-1.5).max(1),
   /** One of the four goals (`GOALS`); null: set up before goals existed, or never set up. */
   goalKind: z.enum(GOAL_KINDS).nullable().default(null),
+  /** The day another kind of goal was chosen (`goalSinceOf`): the way to the target weight starts there. Null: with the first goal. */
+  goalSince: isoDateSchema.nullable().default(null),
   mealNames: z.array(mealNameSchema).length(MEAL_COUNT),
   addExerciseCalories: z.boolean(),
   onboardedAt: z.number().int().nullable(),

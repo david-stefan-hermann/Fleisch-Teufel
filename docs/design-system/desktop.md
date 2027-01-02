@@ -171,7 +171,8 @@ blocks away below, behind a line with title and number. A merged text of an earl
 window); the cells of one
 block in a window stand in `SheetValues`. Only the newest days are drawn, more as the sheet is
 rolled towards the older ones; a tick shows at once, before it is saved. No icons in
-the cells. `BandDot` also shows a band in a text. Never a `<table>`, an `input` or a round tick of a page's own.
+the cells. The dot of a band stands at the left: today as far from the red frame as the tick at the right, in an earlier
+day as far from the edge as the number at the right. `BandDot` also shows a band in a text. Never a `<table>`, an `input` or a round tick of a page's own.
 
 `StepTabs` (`StepTabs.tsx`): a cycle, each step with title, a small `meta`, a second line `sub`, an optional `mark`
 ("Heute"), pauses between them; the arrow keys choose the neighbour. Not for a view or a period (`RangeSwitch`).
