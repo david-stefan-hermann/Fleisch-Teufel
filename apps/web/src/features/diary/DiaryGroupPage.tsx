@@ -11,10 +11,9 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { DashedAddButton } from '@/components/tappable';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { notify } from '@/lib/notify';
-import { notifyChanged, notifySaved } from '@/lib/notifyChanged';
+import { notifyChanged, notifyNewSaved, notifySaved } from '@/lib/notifyChanged';
 import { useDb } from '@/app/session';
 import { AnalyzingOverlay } from '@/components/AnalyzingOverlay';
-import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { DiscardDialog } from '@/components/DiscardDialog';
 import { HeadMenu } from '@/components/HeadMenu';
 import { HeaderMealPicker } from '@/components/HeaderMealPicker';
@@ -28,8 +27,6 @@ import { Button } from '@/components/ui/button';
 import { NotFoundPage } from '@/components/NotFoundPage';
 import { addedPhotoId, readDraftPhotos } from '@/db/draftPhotos';
 import {
-  amountChange,
-  changesAmount,
   clearGroupDraft,
   draftFromEntries,
   groupVersion,
@@ -54,6 +51,7 @@ import { groupPin } from '@/db/pins';
 import { analysisError } from '@/features/ai/analysisError';
 import { analyzePhotos } from '@/features/ai/queue';
 import { MealItemCard, scaleItems } from '@/features/meals/IngredientCard';
+import { useAmountCheck } from '@/features/meals/useAmountCheck';
 import { rememberFood } from '@/foods/foodService';
 import { useDayTargets } from '@/hooks/data';
 import { useLeaveBlocker, type LeaveTarget } from '@/hooks/useLeaveGuard';
@@ -64,7 +62,6 @@ import { useRowSwipe } from '@/hooks/useRowSwipe';
 import { restoreInto, useRemoveWithUndo } from '@/hooks/useRemoveWithUndo';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { endpoints } from '@/lib/api';
-import { fmtGrams, fmtKcal } from '@/lib/format';
 import { goBackOr } from '@/lib/history';
 import { rememberIntoStart } from '@/lib/into';
 import { useTellDirty } from '@/lib/phoneWindow';
@@ -251,13 +248,6 @@ function DiaryGroupForm({
     photos.added.length === 0 &&
     !photos.coming &&
     addedPhotoId(stored, draft.groupId, meal!) === null;
-  /** The total amount an update would change by much (a portion was logged, not the whole meal), else null. */
-  const change = savedMeal && !sameItems && hasItems ? amountChange(draft.items, meal!.items) : null;
-  const amount = change && changesAmount(change) ? change : null;
-  const [asking, setAsking] = useState(false);
-  // An undo in a toast can take the difference back under the open question: it goes with it.
-  if (asking && !amount) setAsking(false);
-  const fmtAmount = amount?.unit === 'kcal' ? fmtKcal : fmtGrams;
   /** The save items: the draft becomes a saved meal, the entries take it over; then the editor closes. */
   async function saveAsMealNow(mealName: string, mode: 'new' | 'update') {
     photoUndo.dismiss();
@@ -268,12 +258,17 @@ function DiaryGroupForm({
     }
     // An update of a meal deleted meanwhile made a new one: said like "Als neues Meal speichern".
     if (saved.mealId === first.mealId) notifySaved(db, mealName, saved.change);
-    else notify.success(`„${mealName}“ gespeichert`);
+    else notifyNewSaved(db, mealName, saved.change);
     leave();
     ingredients.dismiss();
     goBackOr(router.history, 1, back);
   }
   const saveAsMeal = useAfterPhoto(photos.draftKey, saveAsMealNow, undefined);
+  const amountCheck = useAmountCheck(
+    savedMeal && meal ? { name: savedMeal.name, items: meal.items } : null,
+    sameItems ? [] : draft.items,
+    (mealName) => saveAsMeal(mealName, 'update'),
+  );
 
   /**
    * "Wiederherstellen": every logged ingredient removed in the draft since the last "Änderungen übernehmen"
@@ -451,7 +446,7 @@ function DiaryGroupForm({
                   equal: isSaved,
                   defaultName: name,
                   disabled: !hasItems || busy || saving,
-                  onUpdate: () => (amount ? setAsking(true) : saveAsMeal(savedMeal!.name, 'update')),
+                  onUpdate: amountCheck.onUpdate,
                   onSaveNew: (mealName) => saveAsMeal(mealName, 'new'),
                 },
               },
@@ -539,19 +534,10 @@ function DiaryGroupForm({
           </Section>
         )}
       </div>
-      {amount && (
-        <ConfirmDialog
-          open={asking}
-          onOpenChange={setAsking}
-          title={`„${savedMeal!.name}“ aktualisieren?`}
-          description={`Die Gesamtmenge ändert sich von ${fmtAmount(amount.from)} auf ${fmtAmount(amount.to)}.`}
-          confirmLabel="Aktualisieren"
-          onConfirm={() => saveAsMeal(savedMeal!.name, 'update')}
-        />
-      )}
+      {amountCheck.dialog}
       <DiscardDialog
         open={blocker.status === 'blocked'}
-        name={data.name}
+        name={name}
         apply
         canSave={hasItems}
         onKeepEditing={() => blocker.reset?.()}

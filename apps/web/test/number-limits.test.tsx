@@ -336,6 +336,8 @@ describe('weight dialog', () => {
     render(<ProgressPage />);
     fill('Genauer Wert', '81,5');
     fireEvent.click(button('Eintragen'));
-    await waitFor(() => expect(toasts.success).toHaveBeenCalledWith('81,5 kg eingetragen'));
+    await waitFor(() =>
+      expect(toasts.undo).toHaveBeenCalledWith('81,5 kg eingetragen', expect.any(Function)),
+    );
   });
 });

@@ -558,3 +558,32 @@ test('the food page begins a new meal with an own name picked in its head', asyn
   await expect(mealCard(page, 'Kuchen bei Oma').getByText('Hafer Flocken', { exact: true })).toBeVisible();
   await expect(mealCard(page, 'Frühstück').getByText('Hafer Flocken', { exact: true })).toHaveCount(0);
 });
+
+test('"Eingeben" keeps what was typed over a reload and the way back; "Entwurf löschen" empties it', async ({
+  page,
+}, info) => {
+  await register(page);
+  await page.goto('/photo?form=1&meal=0');
+  const text = page.getByLabel('Was hast du gegessen?');
+  const remove = page.getByRole('button', { name: 'Entwurf löschen' });
+  await expect(text).toBeVisible();
+  await expect(remove).toHaveCount(0);
+  await text.fill('Döner mit allem');
+  await page.getByLabel('Kalorien').fill('700');
+  await expect(remove).toBeVisible();
+  await page.goto('/');
+  await page.goto('/photo?form=1&meal=1');
+  await expect(text).toHaveValue('Döner mit allem');
+  await expect(page.getByLabel('Kalorien')).toHaveValue('700');
+  if (process.env.SHOT_DIR)
+    await page.screenshot({ path: `${process.env.SHOT_DIR}/quick-draft-${info.project.name}.png` });
+  await remove.tap();
+  await expect(text).toHaveValue('');
+  await expect(remove).toHaveCount(0);
+  await page.getByRole('button', { name: 'Rückgängig' }).tap();
+  await expect(text).toHaveValue('Döner mit allem');
+  await page.getByRole('button', { name: 'Eintragen', exact: true }).tap();
+  await expectQuickEntrySaved(page);
+  await page.goto('/photo?form=1&meal=1');
+  await expect(text).toHaveValue('');
+});

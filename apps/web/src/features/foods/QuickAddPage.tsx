@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { notify } from '@/lib/notify';
 import { notifyChanged } from '@/lib/notifyChanged';
 import { useDb } from '@/app/session';
+import { ConflictBanner } from '@/components/ConflictBanner';
 import { DiscardDialog } from '@/components/DiscardDialog';
 import { NotFoundPage } from '@/components/NotFoundPage';
 import { Page, Section, SectionBody } from '@/components/Page';
@@ -12,11 +13,13 @@ import { HeadMenu } from '@/components/HeadMenu';
 import { HeaderMealPicker } from '@/components/HeaderMealPicker';
 import { mealIdOf, type MealPick } from '@/db/diaryMeals';
 import { Button } from '@/components/ui/button';
+import { undoneHere } from '@/db/change';
 import { quickEntryText, saveQuickEntry } from '@/db/entries';
 import { entryPin } from '@/db/pins';
 import { deleteRecord, restoreRecord } from '@/db/write';
 import { usePinAction, usePinIndex } from '@/hooks/usePins';
 import { useEntryForm } from '@/hooks/useEntryForm';
+import { useStoredEntry } from '@/hooks/useStoredEntry';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import {
   QuickEntryFields,
@@ -24,7 +27,6 @@ import {
   quickEntryFrom,
   quickEntryValid,
   quickEntryValues,
-  type QuickEntryState,
 } from './QuickEntryFields';
 
 /**
@@ -52,18 +54,28 @@ export function QuickAddPage() {
 
 function QuickEntryEditor({ entry }: { entry: FoodEntry }) {
   const db = useDb();
-  const [start] = useState<QuickEntryState>(() =>
-    quickEntryFrom({
+  const entryMeal: MealPick = { meal: entry.meal, dm: mealIdOf(entry) };
+  const stored = {
+    fields: quickEntryFrom({
       text: quickEntryText(entry),
       kcal: get(entry.nutrients, N.kcal),
       protein: entry.nutrients[N.protein] ?? null,
       carbs: entry.nutrients[N.carbs] ?? null,
       fat: entry.nutrients[N.fat] ?? null,
     }),
-  );
-  const [state, setState] = useState(start);
+    dm: entryMeal.dm,
+  };
+  const [state, setState] = useState(stored.fields);
   const [move, setMove] = useState<MealPick | null>(null);
-  const dirty = move !== null || quickEntryChanged(state, start);
+  const { dirty, conflict } = useStoredEntry({
+    stored,
+    changed: (than) => (move !== null && move.dm !== than.dm) || quickEntryChanged(state, than.fields),
+    adopt: (next) => {
+      setState(next.fields);
+      setMove(null);
+    },
+    undone: undoneHere(db, 'foodEntries', entry),
+  });
   // Pinned (here or on another device), the entry is a food entry and is edited on its food page. Unless
   // something was not taken over yet: the food page has no fields for it, so this form stays.
   const [stays, setStays] = useState(false);
@@ -72,7 +84,6 @@ function QuickEntryEditor({ entry }: { entry: FoodEntry }) {
 
   const { busy: saving, run, active } = useSubmitting();
   const pin = usePinAction(usePinIndex())(entryPin(entry));
-  const entryMeal: MealPick = { meal: entry.meal, dm: mealIdOf(entry) };
   const pickMove = (pick: MealPick) =>
     setMove(pick.dm === entryMeal.dm && pick.meal === entryMeal.meal ? null : pick);
   async function save() {
@@ -148,6 +159,7 @@ function QuickEntryEditor({ entry }: { entry: FoodEntry }) {
         </>
       }
     >
+      {conflict && <ConflictBanner onReload={conflict.reload} onKeep={conflict.keep} />}
       <Section>
         <SectionBody>
           <QuickEntryFields value={state} onChange={setState} />

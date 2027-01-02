@@ -5,13 +5,8 @@ import { notifyLogged } from '@/lib/notifyLogged';
 import { useDb } from '@/app/session';
 import { mealIdOf } from '@/db/diaryMeals';
 import { logQuickEntry } from '@/db/entries';
-import {
-  emptyQuickEntry,
-  quickEntryHasText,
-  quickEntryValid,
-  quickEntryValues,
-  type QuickEntryState,
-} from '@/features/foods/QuickEntryFields';
+import { quickEntryHasText, quickEntryValid, quickEntryValues } from '@/features/foods/QuickEntryFields';
+import { useQuickDraft } from '@/features/foods/quickDraft';
 import type { AssistantHint } from '@/features/assistant/hint';
 import { usePhotoUndo } from '@/hooks/usePhotoUndo';
 import { useSubmitting } from '@/hooks/useSubmitting';
@@ -36,6 +31,7 @@ export function usePhotoFlow({
   meal,
   dm,
   mn,
+  form,
   openReview,
   closeForm,
 }: {
@@ -45,6 +41,8 @@ export function usePhotoFlow({
   dm?: string;
   /** With `dm: 'new'`: the name picked for the new meal (missing: the automatic one). */
   mn?: string;
+  /** "Eingeben" shows. */
+  form: boolean;
   /** Opens the review of a queue item; `replace` puts it in place of the form in the history. */
   openReview: (id: number, replace?: boolean) => void;
   /** Leaves "Eingeben" for the camera it was opened from. */
@@ -60,8 +58,8 @@ export function usePhotoFlow({
   const [leftHint, setLeftHint] = useState<AssistantHint | null>(null);
   const [analyzing, setAnalyzing] = useState(false);
   const [adding, setAdding] = useState(false);
-  // "Eingeben": what was typed stays while the person looks at the camera again.
-  const [entry, setEntry] = useState<QuickEntryState>(emptyQuickEntry);
+  // "Eingeben": what was typed stays on the device until it is logged, analysed or deleted.
+  const { entry, setEntry, remove: removeEntry, done: entryDone } = useQuickDraft(form);
   // The queue item the preview waits for, and whether the page was left meanwhile.
   const waiting = useRef<number | null>(null);
   const gone = useRef(false);
@@ -160,7 +158,7 @@ export function usePhotoFlow({
    * the result. Typed values go along as a clue; the review shows what the AI found.
    */
   async function describeMeal() {
-    if (analyzing || !quickEntryHasText(entry)) return;
+    if (analyzing || !entry || !quickEntryHasText(entry)) return;
     const typed = {
       // Calories computed from the macros say nothing the macros do not.
       kcal: entry.kcalOwn ? (entry.kcal ?? undefined) : undefined,
@@ -169,17 +167,23 @@ export function usePhotoFlow({
       fatG: entry.fat ?? undefined,
     };
     await follow(true, () =>
-      inFlowMeal((to) => enqueueDescription(db, { date, meal, ...to, text: entry.text, typed })),
+      inFlowMeal(async (to) => {
+        const id = await enqueueDescription(db, { date, meal, ...to, text: entry.text, typed });
+        // It waits in the queue now, also when the page is left before the result.
+        await entryDone();
+        return id;
+      }),
     );
   }
 
   const { busy: logging, run } = useSubmitting();
   /** "Eintragen" of the form: a quick entry with the typed values; the text is its note and title. */
   async function logEntry() {
-    if (!quickEntryValid(entry)) return;
+    if (!entry || !quickEntryValid(entry)) return;
     const target = await prepareFlowTarget(db, { date, meal, dm, name: mn });
     const values = quickEntryValues(entry, target.meal);
     const id = await logQuickEntry(db, date, values, target);
+    await entryDone();
     notifyLogged(db, 'foodEntries', [id], `${fmt0(values.kcal)} kcal`);
     await returnToDiary({ date, focus: { rows: [id], mealId: mealIdOf(target) } });
   }
@@ -215,7 +219,6 @@ export function usePhotoFlow({
       waiting.current = null;
       // Stored and analysed: the preview (or the form) is done, whatever the outcome.
       setShots([]);
-      if (fromForm) setEntry(emptyQuickEntry());
       if (item?.status === 'done' && !item.deferred) return openReview(id, fromForm);
       if (item?.status === 'pending') {
         // Offline: the photos are safe and already show in the diary; logged once analysed.
@@ -248,6 +251,7 @@ export function usePhotoFlow({
     logging,
     entry,
     setEntry,
+    removeEntry,
     addShots,
     removeShot,
     clearShots,

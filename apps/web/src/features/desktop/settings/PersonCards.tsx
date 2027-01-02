@@ -11,9 +11,9 @@ import { SwitchRow } from '@/components/tappable';
 import { SEX_OPTIONS } from '@/features/goals/goalPlan';
 import { WeightInputFields } from '@/features/more/WeightInputFields';
 import { useSettings, useToday } from '@/hooks/data';
+import { useSaveSetting } from '@/hooks/useSaveSetting';
 import { useSent } from '../goals/useSent';
 import { useDraft } from '../shared/useDraft';
-import { useSaveSetting } from '../shared/useSaveSetting';
 import { GlucoseRangeFields } from './GlucoseRangeFields';
 
 /** Sex and birth date, each applies at once. Height, activity and goal stand on "Bedarf und Ziele". */

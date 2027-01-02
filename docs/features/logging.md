@@ -82,6 +82,16 @@ analysis is in [`ai-analysis.md`](ai-analysis.md), where a flow returns to after
   `userPrompt`; the review shows what the AI found).
 - "Analysieren" is missing only when the AI is off on the server; offline the description is queued. The review
   replaces the form step in the history.
+- What is typed here stays as a draft on the device (`features/foods/quickDraft.ts`, `kv` `quickDraft`, one per device, never
+  synced, not counted as unsaved work by `db/localOnly.ts`): back in the form, also after a reload, it shows again, and
+  leaving asks nothing. Day and meal are not part of it; they come from where the form is opened now.
+  - It expires like the clipboard, `CLIPBOARD_TTL_MS` (30 minutes) after its last change (`changedAt`); opening the form does
+    not extend it. Reading never writes, `pruneQuickDraft` removes an expired one when the page opens. The age counts only when the
+    form opens: what stands in the open form is never taken away.
+  - It goes with "Eintragen", as soon as "Analysieren" has queued it (then it waits under "Offene Analysen"), when the
+    fields are emptied, and with "Entwurf löschen" at the foot of the card (`CardActions`, only while something is typed):
+    the form is empty at once, the toast "Entwurf gelöscht" has "Rückgängig"; something typed since stays
+    (`test/quick-draft.test.tsx`).
 - `/quick-add` only edits a quick entry (same fields, full text, "Änderungen übernehmen", no analysis; the head's
   picker moves it to another meal). Without `entryId` it redirects to `/photo?form=1`. Its head is [picker] [⋯
   Anpinnen, separator, "Eintrag löschen"]: the pin item (`entryPin`) saves the entry as an own food and pins it, as the diary row's swipe; an entry that

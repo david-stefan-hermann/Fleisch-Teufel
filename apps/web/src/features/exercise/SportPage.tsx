@@ -19,6 +19,7 @@ import { notify } from '@/lib/notify';
 import { notifyChanged, notifySaved } from '@/lib/notifyChanged';
 import { notifyLogged } from '@/lib/notifyLogged';
 import { useDb } from '@/app/session';
+import { ConflictBanner } from '@/components/ConflictBanner';
 import { DiscardDialog } from '@/components/DiscardDialog';
 import { RecordTitle } from '@/components/RecordTitle';
 import { NotFoundPage } from '@/components/NotFoundPage';
@@ -26,7 +27,7 @@ import { Page, PageMeta, Section, SectionBody } from '@/components/Page';
 import { HeadMenu } from '@/components/HeadMenu';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { changing } from '@/db/change';
+import { changing, undoneHere } from '@/db/change';
 import { logTrainings, saveEntryAsTraining, saveExercise, saveTraining, updateTraining } from '@/db/entries';
 import { sportPin, trainingEntryPin, trainingPartPin } from '@/db/pins';
 import { addActivityToTraining } from '@/db/trainingDraft';
@@ -37,6 +38,7 @@ import { deleteRecord, restoreRecord } from '@/db/write';
 import { useTrainingHistory, useTrainingWeight } from '@/hooks/data';
 import { usePinAction, usePinIndex } from '@/hooks/usePins';
 import { useEntryForm } from '@/hooks/useEntryForm';
+import { useStoredEntry } from '@/hooks/useStoredEntry';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { fmt0 } from '@/lib/format';
 import { goBackOr } from '@/lib/history';
@@ -164,13 +166,19 @@ function SportForm({
   );
   const last = entry ? null : (history.last.get(type.key) ?? null);
   const stats = entry ? null : history.stats.get(type.key);
-  const [start] = useState(entry ?? last ?? DEFAULT_SPORT_VALUES);
-  const [minutes, setMinutes] = useState<number | null>(start.minutes);
-  const startIntensity: Intensity = type.custom ? 'moderate' : start.intensity;
-  const [intensity, setIntensity] = useState<Intensity>(startIntensity);
-  const [note, setNote] = useState(start.note ?? '');
-  const [startOwn] = useState<number | null>(entry && !isAutoTrainingKcal(entry) ? entry.kcal : null);
-  const [own, setOwn] = useState(startOwn);
+  const [first] = useState(last ?? DEFAULT_SPORT_VALUES);
+  const from = entry ?? first;
+  /** What the form begins with; of an entry as it is stored now. */
+  const stored = {
+    minutes: from.minutes,
+    intensity: (type.custom ? 'moderate' : from.intensity) as Intensity,
+    note: from.note ?? '',
+    own: entry && !isAutoTrainingKcal(entry) ? entry.kcal : null,
+  };
+  const [minutes, setMinutes] = useState<number | null>(stored.minutes);
+  const [intensity, setIntensity] = useState(stored.intensity);
+  const [note, setNote] = useState(stored.note);
+  const [own, setOwn] = useState(stored.own);
   // A saved training made from this page ("Als Training speichern"): the entry is logged from it.
   const [saved, setSaved] = useState<{ id: string; name: string } | null>(null);
   /** The saved training this page's thing belongs to: made here, else the entry's own while it lives (H2). */
@@ -183,7 +191,7 @@ function SportForm({
 
   // An entry keeps the MET, weight and kcal it stored while duration and intensity stay (F3); a
   // change computes with the weight of its day, like logging.
-  const kept = entry && minutes === entry.minutes && intensity === startIntensity ? entry : null;
+  const kept = entry && minutes === entry.minutes && intensity === stored.intensity ? entry : null;
   const weightKg = kept ? kept.weightKg : dayWeight.kg;
   const met = kept ? kept.met : metFor(type, intensity);
   const computed =
@@ -202,12 +210,22 @@ function SportForm({
   };
 
   // What the form of a logged training changed; a new one is left without a question.
-  const dirty =
-    !!entry &&
-    (minutes !== start.minutes ||
-      intensity !== startIntensity ||
-      note.trim() !== (start.note ?? '').trim() ||
-      ownKcalChanged(own, startOwn, computed));
+  const { dirty: changed, conflict } = useStoredEntry({
+    stored,
+    changed: (than) =>
+      minutes !== than.minutes ||
+      intensity !== than.intensity ||
+      note.trim() !== than.note.trim() ||
+      ownKcalChanged(own, than.own, computed),
+    adopt: (next) => {
+      setMinutes(next.minutes);
+      setIntensity(next.intensity);
+      setNote(next.note);
+      setOwn(next.own);
+    },
+    undone: !!entry && undoneHere(db, 'exerciseEntries', entry),
+  });
+  const dirty = !!entry && changed;
 
   const { busy, run, active } = useSubmitting();
   async function saveEntry() {
@@ -374,6 +392,7 @@ function SportForm({
           {last && <span>Zuletzt {describeValues(last)}</span>}
         </PageMeta>
       )}
+      {conflict && <ConflictBanner onReload={conflict.reload} onKeep={conflict.keep} />}
       <Section>
         <SectionBody>
           <TrainingFields

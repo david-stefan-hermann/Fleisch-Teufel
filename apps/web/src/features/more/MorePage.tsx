@@ -41,8 +41,8 @@ import { syncLabel, useSyncState } from '@/components/SyncIndicator';
 import { TeufelIcon } from '@/components/TeufelIcon';
 import { ownMealNames } from '@/db/diaryMeals';
 import { trashCount } from '@/db/trash';
-import { saveSettings } from '@/db/settings';
 import { useSettings, useToday, useWeights } from '@/hooks/data';
+import { useSaveSetting } from '@/hooks/useSaveSetting';
 import { creatineMoreHint } from '@/features/more/creatine';
 import { dayStartLabel } from '@/features/more/DayStartPage';
 import { DEFAULT_WEEK_MARKS, useAppearance, WEEK_MARKS } from '@/lib/appearance';
@@ -127,6 +127,7 @@ export function MorePage() {
   const { db, user } = useSession();
   const { serverInfo } = useSessionContext();
   const settings = useSettings();
+  const saveSetting = useSaveSetting();
   const sync = useSyncState();
   const trashed = useLiveQuery(() => trashCount(db), [db]);
   const look = useAppearance();
@@ -204,7 +205,7 @@ export function MorePage() {
               checked={settings?.addExerciseCalories ?? true}
               onCheckedChange={async (v) => {
                 if (!settings) return;
-                await saveSettings(db, { addExerciseCalories: v });
+                await saveSetting('Anrechnung', { addExerciseCalories: v });
               }}
             />
           </li>
@@ -215,7 +216,7 @@ export function MorePage() {
               checked={settings?.addStepsCalories !== false}
               onCheckedChange={async (v) => {
                 if (!settings) return;
-                await saveSettings(db, { addStepsCalories: v });
+                await saveSetting('Anrechnung', { addStepsCalories: v });
               }}
             />
           </li>

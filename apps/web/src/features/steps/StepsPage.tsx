@@ -10,6 +10,7 @@ import { useParams } from '@tanstack/react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { IconDelete } from '@/components/icons';
 import { useState } from 'react';
+import { ConflictBanner } from '@/components/ConflictBanner';
 import { notify } from '@/lib/notify';
 import { notifyChanged } from '@/lib/notifyChanged';
 import { useDb } from '@/app/session';
@@ -19,11 +20,12 @@ import { Page, PageMeta, Section, SectionBody } from '@/components/Page';
 import { NotFoundPage } from '@/components/NotFoundPage';
 import { Stat, StatGrid } from '@/components/StatGrid';
 import { Button } from '@/components/ui/button';
-import { changing } from '@/db/change';
+import { changing, undoneHere } from '@/db/change';
 import { deleteRecord, patchRecord, restoreRecord } from '@/db/write';
 import { ownKcalChanged, TrainingKcal, validOwnKcal } from '@/features/exercise/TrainingFields';
 import { useToday } from '@/hooks/data';
 import { useEntryForm } from '@/hooks/useEntryForm';
+import { useStoredEntry } from '@/hooks/useStoredEntry';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { fmt0, fmt1, fmtDayLong, fmtRelativeDay, NO_VALUE } from '@/lib/format';
 import { fmtReceived, useStepsRefreshAvailable, useStepsStatus } from '@/lib/steps';
@@ -51,13 +53,18 @@ function StepsForm({ entry }: { entry: ExerciseEntry }) {
   const today = useToday();
   const status = useStepsStatus();
   const canFetch = useStepsRefreshAvailable();
-  const [startOwn] = useState<number | null>(isAutoTrainingKcal(entry) ? null : entry.kcal);
-  const [own, setOwn] = useState(startOwn);
+  const stored = { own: isAutoTrainingKcal(entry) ? null : entry.kcal };
+  const [own, setOwn] = useState(stored.own);
   const { busy, run, active } = useSubmitting();
 
   const computed = trainingKcal(STEPS_MET, entry.weightKg, entry.minutes);
   const kcal = own ?? computed;
-  const changed = ownKcalChanged(own, startOwn, computed);
+  const { dirty: changed, conflict } = useStoredEntry({
+    stored,
+    changed: (than) => ownKcalChanged(own, than.own, computed),
+    adopt: (next) => setOwn(next.own),
+    undone: undoneHere(db, 'exerciseEntries', entry),
+  });
   const valid = validOwnKcal(own);
   const relative = fmtRelativeDay(entry.date, today);
   const long = fmtDayLong(entry.date);
@@ -111,6 +118,7 @@ function StepsForm({ entry }: { entry: ExerciseEntry }) {
       }
     >
       <PageMeta>{relative === long ? long : `${relative}, ${long}`}</PageMeta>
+      {conflict && <ConflictBanner onReload={conflict.reload} onKeep={conflict.keep} />}
       <Section>
         <SectionBody>
           <StatGrid columns={2}>

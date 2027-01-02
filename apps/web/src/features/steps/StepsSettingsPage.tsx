@@ -9,11 +9,13 @@ import { NumberField } from '@/components/NumberField';
 import { Page, Section, SectionBody } from '@/components/Page';
 import { InlineCode } from '@/components/StepList';
 import { Button } from '@/components/ui/button';
+import { changing } from '@/db/change';
 import { saveSettings } from '@/db/settings';
 import { fetchSteps } from '@/features/steps/StepsRefreshButton';
 import { useSettings, useToday } from '@/hooks/data';
 import { fmt0 } from '@/lib/format';
 import { notify } from '@/lib/notify';
+import { notifyChanged } from '@/lib/notifyChanged';
 import {
   fetchStepsStatus,
   fmtReceived,
@@ -155,7 +157,11 @@ function MinimumSection() {
   const settings = useSettings();
   const { db } = useSession();
   if (!settings) return null;
-  return <MinimumField stored={settings.stepsMinimum} save={(v) => saveSettings(db, { stepsMinimum: v })} />;
+  async function save(stepsMinimum: number | null) {
+    const change = await changing(db, [db.settings], () => saveSettings(db, { stepsMinimum }));
+    notifyChanged(db, 'Eintragen ab', change);
+  }
+  return <MinimumField stored={settings.stepsMinimum} save={save} />;
 }
 
 const MAX_STEPS_MINIMUM = 100_000;
@@ -215,7 +221,6 @@ export function MinimumField({
       () => {
         inFlight.current = undefined;
         done();
-        notify.success('Gespeichert');
       },
       () => {
         inFlight.current = undefined;

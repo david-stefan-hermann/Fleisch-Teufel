@@ -17,7 +17,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { IconAdd, IconAi, IconCamera, IconEdit, IconLibrary } from '@/components/icons';
 import { useState } from 'react';
 import { notify } from '@/lib/notify';
-import { notifySaved } from '@/lib/notifyChanged';
+import { notifyNewSaved, notifySaved } from '@/lib/notifyChanged';
 import { notifyLogged } from '@/lib/notifyLogged';
 import { DashedAddButton, TextLink } from '@/components/tappable';
 import { useDb } from '@/app/session';
@@ -59,7 +59,7 @@ import type { AiDraft, AiDraftRow, AiQueueItem } from '@/db/dexie';
 import { mealIdOf } from '@/db/diaryMeals';
 import { runPhotoJob } from '@/db/photoJobs';
 import { aiMealItems, createAiMeal } from '@/db/entries';
-import { patchRecord } from '@/db/write';
+import { deleteRecord, patchRecord } from '@/db/write';
 import { getFood, recentAndFrequent, rememberFood, userPortions, type FoodUsage } from '@/foods/foodService';
 import { entryAmountLabel } from '@/features/diary/MealCard';
 import { useDayTargets, useToday } from '@/hooks/data';
@@ -75,6 +75,7 @@ import { fmt0 } from '@/lib/format';
 import { rememberIntoStart } from '@/lib/into';
 import { useReturnToDiary } from '@/lib/logFlow';
 import { cn } from '@/lib/utils';
+import { useAmountCheck } from '@/features/meals/useAmountCheck';
 import { FAT_OPTIONS, isFatFood, type FatOption } from './fatSuggestion';
 import { IMAGE_PRESETS } from './image';
 import {
@@ -225,6 +226,11 @@ export function ResultEditor({
   const redo = useAfterPhoto(photosKey, redoNow, undefined);
   const saveAsMeal = useAfterPhoto(photosKey, saveAsMealNow, undefined);
   const log = useAfterPhoto(photosKey, logNow, undefined);
+  const amountCheck = useAmountCheck(
+    savedMealId && savedMeal ? savedMeal : null,
+    aiMealItems(resolved.map((r) => ({ food: r.food, grams: r.grams, portion: r.portion }))),
+    (mealName) => saveAsMeal(mealName, 'update'),
+  );
 
   async function redoNow() {
     setAskRedo(false);
@@ -254,7 +260,7 @@ export function ResultEditor({
     }
     const id = await createAiMeal(db, newName, items, (await loadQueueImages(db, item))[0] ?? null);
     commit({ ...draft, mealName: newName, savedMealId: id });
-    notify.success(`„${newName}“ gespeichert`);
+    notifyNewSaved(db, newName, () => deleteRecord(db, 'meals', id));
   }
 
   /**
@@ -349,7 +355,7 @@ export function ResultEditor({
                   equal: isSaved,
                   defaultName: name,
                   disabled: busy || resolved.length === 0,
-                  onUpdate: () => saveAsMeal(savedMeal!.name, 'update'),
+                  onUpdate: amountCheck.onUpdate,
                   onSaveNew: (newName) => saveAsMeal(newName, 'new'),
                 },
               },
@@ -520,6 +526,7 @@ export function ResultEditor({
         </Section>
       </div>
       <ReanalyzeDialog open={askRedo} onOpenChange={setAskRedo} onConfirm={() => void redo()} />
+      {amountCheck.dialog}
     </Page>
   );
 }

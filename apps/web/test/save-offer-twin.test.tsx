@@ -246,6 +246,8 @@ describe('the save item of the AI review and the sport page follows the one tabl
     await review(id, 'Pasta Bowl');
     expect((await saveItem())?.text).toBe('„Nudeln“ aktualisieren');
     await pickItem(/^Aktionen für /, '„Nudeln“ aktualisieren');
+    // The sauce goes: the total amount changes by much, so it asks first.
+    fireEvent.click(await screen.findByRole('button', { name: 'Aktualisieren' }));
     await waitFor(async () => expect((await sessionDb.meals.get(id))!.items).toHaveLength(1));
     expect((await sessionDb.meals.get(id))!.name).toBe('Nudeln');
   });

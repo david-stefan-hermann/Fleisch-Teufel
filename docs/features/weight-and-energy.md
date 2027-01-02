@@ -41,6 +41,8 @@ Paths are relative to `apps/web/src` unless they start with `packages/` or `docs
   "Ziele geändert"). "Rückgängig" takes back everything of the save. What another device changes meanwhile
   is taken over by everything not changed here (`useFollowStored`, macro plan and targets each on their own), so saving
   never writes an old target back.
+- Both forms write only what was edited there; every untouched field follows the stored settings, also a change on
+  another device.
 - Number ranges of the profile, the onboarding and the goals come from the schemas (`LIMITS`, `rangeError` in
   `lib/limits.ts`), never as numbers of their own: a height is 50 to 272 cm in the profile and the onboarding alike. The
   range stands under the field once it is left (`deferError`); while a value is refused, "Speichern", "Weiter" and the
@@ -55,8 +57,12 @@ Paths are relative to `apps/web/src` unless they start with `packages/` or `docs
   says "Gewicht von 82 auf 81 kg geändert" with "Rückgängig" (`notifyWeightReplaced`, `lib/notifyWeight.ts`), which
   puts the old record back with every field. A new entry over a deleted one still in the trash says "… kg eingetragen"
   with "Rückgängig" and puts the tombstone back. If the weight changed again meanwhile, here or on another device,
-  also to the same value, the undo leaves it and says "Gewicht inzwischen neu geändert". Nothing replaced: "Änderungen übernommen" or
-  "… kg eingetragen" without undo.
+  also to the same value, the undo leaves it and says "Gewicht inzwischen neu geändert". A new weight on a day without one says
+  "… kg eingetragen" with "Rückgängig", too, which takes it out again, also out of the trash (`notifyWeight`, phone and
+  desktop). The same value again: "Änderungen übernommen" or "… kg eingetragen" without undo.
+- The weight changes elsewhere while its dialog is open: as on the page of a diary entry (`useStoredEntry`,
+  [`navigation.md`](navigation.md)). Deleted elsewhere, the dialog says "Gewicht nicht gefunden". In a new one a typed value stays when
+  another last weight arrives.
 - Every replaced value stays with the entry on all devices (`history`, at most 10, each value once; rules and limits in
   [`../sync.md`](../sync.md), "Frühere Werte eines Gewichts"). The dialog "Gewicht ändern" lists them under "Frühere Werte"
   with the time they were replaced; "Wiederherstellen" writes the value at once like any change, with the same toast and
