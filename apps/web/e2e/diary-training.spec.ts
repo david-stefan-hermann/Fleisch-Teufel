@@ -1213,14 +1213,16 @@ test('weight entries delete by swipe only, with undo', async ({ page }) => {
   await expect(del).toBeHidden();
   await swipeLeft(page, entries.getByText('84,5 kg', { exact: true }));
   await del.click();
-  await expect(page.getByText('Gewicht gelöscht')).toBeVisible();
+  // The toast of the weigh-in may still stand below it, with an undo of its own.
+  const deleted = page.locator('[data-sonner-toast]').filter({ hasText: 'Gewicht gelöscht' });
+  await expect(deleted).toBeVisible();
   await expect(entries).toHaveCount(0);
-  await page.getByRole('button', { name: 'Rückgängig' }).click();
+  await deleted.getByRole('button', { name: 'Rückgängig' }).click();
   await expect(entries.getByText('84,5 kg', { exact: true })).toBeVisible();
 
   // Deleted again without undo: the trash under "Mehr" brings it back. (The row sits at the bottom
-  // of a short page, where the leaving toast would catch the swipe.)
-  await expect(page.locator('[data-sonner-toast]')).toHaveCount(0);
+  // of a short page, where the leaving toast would catch the swipe; one with an undo stands longer.)
+  await expect(page.locator('[data-sonner-toast]')).toHaveCount(0, { timeout: 15_000 });
   await swipeLeft(page, entries.getByText('84,5 kg', { exact: true }));
   await del.click();
   await expect(entries).toHaveCount(0);
