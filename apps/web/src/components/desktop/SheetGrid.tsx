@@ -85,6 +85,10 @@ const DAYS_AT_ONCE = 12;
 const MIN = { today: 90, past: 60 };
 /** The tick stands as far from the red frame as from the number before it (5 + 8 px). */
 const TICK = { width: 40, before: 5 };
+/** The dot of a band: today as far from the red frame (2 px) as the tick, in an earlier day as far from the edge as the number. */
+const DOT = { today: 15, past: 8 };
+/** The dot and the space up to the name. */
+const DOT_ROOM = 14;
 
 interface Place {
   row: number;
@@ -426,16 +430,15 @@ export function SheetCell({
       {band && (
         <BandDot
           band={band}
-          className={cn('pointer-events-none absolute top-1/2 -translate-y-1/2', !past && 'left-2')}
-          // In an earlier day the dot stands right before the name.
-          style={past ? before : undefined}
+          className="pointer-events-none absolute top-1/2 -translate-y-1/2"
+          style={{ left: past ? DOT.past : DOT.today }}
         />
       )}
       <input
         data-cell={`${row}-${col}`}
         data-w={width || undefined}
         // What stands left of the number: the arrow or the dot.
-        data-beside={trend ? 14 : band ? 22 : 8}
+        data-beside={trend ? 14 : band ? (past ? DOT.past : DOT.today) + DOT_ROOM : 8}
         aria-label={label}
         value={shown}
         readOnly={readOnly}

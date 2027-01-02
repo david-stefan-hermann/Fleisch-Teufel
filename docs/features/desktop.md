@@ -96,7 +96,8 @@ pages are in `features/desktop/shared` and take `desk` as their first argument.
 - **Overview** (`features/desktop/overview`): "Wie läuft es?" (calendar of all days, the period outlined), weight and
   goal, training, steps, the mean day of the period, its course, what deviates in the food, and "Nächste Tage": the week
   plan of the seven days after today, whatever the period, a day opens its week. "Karten" hides cards. Until
-  the first food or movement it shows its start tile, and the weight tile if there is a weight.
+  the first food or movement it shows its start tile, and the weight tile if there is a weight. The way to the target
+  weight starts at the first weigh-in since `settings.goalSince`, without it since the first goal was set, never at older (imported) weights.
 - **Analysis** (`features/desktop/analysis`): measures chosen at the top (also as saved views), everything below shows
   those: course, weekdays, hours, training and rest days, what changed, days over target.
 - **Weight** (`features/desktop/weight`): figures, weight with forecast, the chosen day with its photo (the pointer in

@@ -6,6 +6,7 @@ import {
   GOAL_KINDS,
   goalForDate,
   goalKindOf,
+  goalSinceOf,
   kcalFromMacros,
   macrosForPlan,
   MICRO_DEFAULTS,
@@ -200,7 +201,10 @@ function GoalsForm({
     if (!weekDays.every(isDayTarget)) return;
     const patch = { ...bodyPatch, ...(planChanged && { macroPlan: plan }) };
     const change = await changing(db, [db.settings, db.goals], async () => {
-      if (Object.keys(patch).length > 0) await saveSettings(db, patch);
+      if (Object.keys(patch).length > 0) {
+        const since = patch.goalKind ? goalSinceOf(settings, patch.goalKind, today) : {};
+        await saveSettings(db, { ...patch, ...since });
+      }
       if (targetsChanged)
         await upsertRecord(db, 'goals', dayId.goal(today), () => ({
           id: dayId.goal(today),

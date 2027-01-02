@@ -96,6 +96,7 @@ describe('sync', () => {
       dayStartHour: 3,
       waterPhases: [{ kind: 'creatine_load', start: '2026-12-05', days: 7, bufferDays: 3, offsetKg: 1.5 }],
       poses: ['Vorne', 'Rücken', 'Arme seitlich'],
+      goalSince: '2026-11-20',
       glucoseLowMmol: 4.2,
       glucoseHighMmol: 8.5,
       look: { 'app.theme': { v: 'dark', at: 5 }, 'desk.overview.hidden': { v: ['stats'], at: 6 } },
@@ -677,6 +678,7 @@ describe('sync', () => {
     expect(changes.find((c) => c.table === 'settings')?.data).toEqual({
       ...oldSettings,
       goalKind: null,
+      goalSince: null,
       customMealNames: null,
       legacyMealNames: null,
       dayStartHour: null,

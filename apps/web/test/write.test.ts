@@ -1811,8 +1811,13 @@ describe('settings, notes and onboarding writes', () => {
       days: expect.any(Array),
     });
 
-    // A different weight is a real measurement.
-    await saveOnboarding(d, { profile, weightKg: 68.5, target, today: '2026-10-23' });
+    // The first goal and the same goal again start nothing anew.
+    expect((await d.settings.get('profile'))!.goalSince).toBeNull();
+
+    // A different weight is a real measurement; another goal starts on its day.
+    const keep = { ...profile, goalKind: 'maintain' as const };
+    await saveOnboarding(d, { profile: keep, weightKg: 68.5, target, today: '2026-10-23' });
+    expect((await d.settings.get('profile'))!.goalSince).toBe('2026-10-23');
     expect(await d.weightEntries.get(dayId.weight('2026-10-23'))).toMatchObject({ kg: 68.5 });
   });
 });

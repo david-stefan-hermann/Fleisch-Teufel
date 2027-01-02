@@ -267,6 +267,13 @@
       "when": 1798833970228,
       "tag": "0037_training-plan",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1798854095634,
+      "tag": "0038_goal-since",
+      "breakpoints": true
     }
   ]
 }

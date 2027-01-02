@@ -7,11 +7,26 @@ import { weightChange } from '../shared/weighIns';
 const AHEAD = 400;
 
 /**
- * The trend today against the first trend; null without a weigh-in. `goal` is null without a target weight: how much is
+ * The trend where the way to the goal began: at the first weigh-in since the kind of goal last changed
+ * (`settings.goalSince`), without a change since the first goal was set. Weights from before it
+ * (an import of earlier years) belong to no goal of today. Without a goal, the first trend of all.
+ */
+function startOf({ settings, goals, trend }: Pick<DeskData, 'settings' | 'goals' | 'trend'>) {
+  const first = goals.reduce<ISODate | null>(
+    (day, g) => (g.deleted || (day !== null && day <= g.validFrom) ? day : g.validFrom),
+    null,
+  );
+  const since = settings.goalSince ?? first;
+  if (since === null) return trend[0];
+  return trend.find((p) => p.date >= since) ?? trend.at(-1);
+}
+
+/**
+ * The trend today against the one at the start (`startOf`); null without a weigh-in. `goal` is null without a target weight: how much is
  * left, the share done and the first day the forecast reaches it (null when it never does), losing and gaining alike.
  */
 export function weightState(desk: DeskData) {
-  const first = desk.trend[0];
+  const first = startOf(desk);
   const last = desk.weights.at(-1);
   if (!first || !last) return null;
   const start = first.kg;

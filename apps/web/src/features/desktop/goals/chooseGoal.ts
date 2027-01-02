@@ -1,6 +1,7 @@
 import {
   bmi,
   bodyProfile,
+  goalSinceOf,
   SETTINGS_ID,
   targetFromExpenditure,
   tdee,
@@ -36,7 +37,7 @@ export async function chooseGoal(
     const weights = await db.weightEntries.filter((w) => !w.deleted).toArray();
     const weightKg = weightForDay(weights, today) ?? null;
     const weeklyRateKg = weightKg === null ? settings.weeklyRateKg : weeklyRateForGoal(goalKind, weightKg);
-    await saveSettings(db, { goalKind, weeklyRateKg });
+    await saveSettings(db, { goalKind, weeklyRateKg, ...goalSinceOf(settings, goalKind, today) });
     const profile = bodyProfile(settings, weightKg, today);
     const need = expenditureKcal ?? (profile && tdee(profile, settings.activityLevel));
     if (goals.length === 0 || weightKg === null || need === null) return;

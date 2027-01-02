@@ -1,6 +1,7 @@
 import {
   dayId,
   goalForDate,
+  goalSinceOf,
   SETTINGS_ID,
   uniformWeek,
   weeklyRateForGoal,
@@ -43,6 +44,7 @@ export async function saveOnboarding(
     const prev = await db.settings.get(SETTINGS_ID);
     await saveSettings(db, {
       ...profile,
+      ...goalSinceOf(prev, profile.goalKind, today),
       weeklyRateKg: weeklyRateForGoal(profile.goalKind, weightKg),
       onboardedAt: prev?.onboardedAt ?? Date.now(),
     });

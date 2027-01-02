@@ -457,6 +457,7 @@ const settings: Settings = {
   dayStartHour: 5,
   waterPhases: [{ kind: 'creatine_load', start: CREATINE_START, days: 7, bufferDays: 7, offsetKg: 0.9 }],
   poses: ['Vorne', 'Seite', 'Hinten'],
+  goalSince: null,
   glucoseLowMmol: null,
   glucoseHighMmol: null,
   look: null,

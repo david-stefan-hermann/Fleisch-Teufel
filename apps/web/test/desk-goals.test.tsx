@@ -82,6 +82,21 @@ describe('choosing a goal', () => {
     expect((await db.goals.toArray()).filter((g) => !g.deleted)).toHaveLength(1);
   });
 
+  it('another direction starts the way to the target weight anew, the same one and the undo do not', async () => {
+    await seed();
+    await saveSettings(db, { goalKind: 'lose', goalSince: null });
+    const since = async () => (await db.settings.get('profile'))!.goalSince;
+    await choose(2600, 'lose');
+    expect(await since()).toBeNull();
+    const { change } = await choose(2600, 'gain_beginner');
+    expect(await since()).toBe(TODAY);
+    expect(await undoChange(db, change)).toBe(true);
+    expect(await since()).toBeNull();
+    await saveSettings(db, { goalKind: 'gain_beginner', goalSince: '2026-11-01' });
+    await choose(2600, 'gain_advanced');
+    expect(await since()).toBe('2026-11-01');
+  });
+
   it('a goal of today comes back as it was, a newer one stays', async () => {
     await seed();
     const own = await saveRecord(db, 'goals', goalFrom(TODAY, 2345));

@@ -105,6 +105,7 @@ export const userSettings = pgTable(
     targetWeightKg: doublePrecision(),
     weeklyRateKg: doublePrecision().notNull(),
     goalKind: text({ enum: ['lose', 'maintain', 'gain_beginner', 'gain_advanced'] }),
+    goalSince: date({ mode: 'string' }),
     mealNames: jsonb().$type<string[]>().notNull(),
     addExerciseCalories: boolean().notNull(),
     onboardedAt: bigint({ mode: 'number' }),
