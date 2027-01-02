@@ -239,14 +239,16 @@ const plain = (name: string) => name.trim().toLowerCase();
 
 /**
  * Nothing that was entered on an earlier day is out of reach: the groups of the sheet get the lines those days have
- * beyond them (a warm-up set the plan no longer has), and the rows no group shows are gathered by name as `former`.
+ * beyond them (a warm-up set the plan no longer has), and the rows no group shows are gathered by name as `former`, those
+ * of an exercise of that day only by day as `others`.
  */
 export function withFormer(
   groups: readonly Group[],
   days: readonly Day[],
-): { groups: Group[]; former: Group[] } {
+): { groups: Group[]; former: Group[]; others: ReadonlyMap<string, readonly SessionRow[]> } {
   const lines = groups.map((g) => new Set(g.lines));
   const former: { name: string; rowOf: Map<string, SessionRow> }[] = [];
+  const others = new Map<string, SessionRow[]>();
   for (const day of days) {
     const shown = new Set<SessionRow>();
     groups.forEach((g, i) => {
@@ -259,6 +261,10 @@ export function withFormer(
     });
     for (const row of day.rows) {
       if (shown.has(row) || !enteredSets(row).length) continue;
+      if (row.extra) {
+        others.set(day.session.id, [...(others.get(day.session.id) ?? []), row]);
+        continue;
+      }
       const name = shownSets(row).name;
       let of = former.find((f) => plain(f.name) === plain(name) && !f.rowOf.has(day.session.id));
       if (!of) former.push((of = { name, rowOf: new Map() }));
@@ -266,6 +272,7 @@ export function withFormer(
     }
   }
   return {
+    others,
     groups: groups.map((g, i) => ({ ...g, lines: [...lines[i]!].sort(order) })),
     former: former.map(({ name, rowOf }, i) => {
       const rows = [...rowOf.values()];

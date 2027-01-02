@@ -42,7 +42,12 @@ async function seed(page: Page) {
             name: 'Rücken',
             exercises: [exercise(ROW, 'Rudern', { warmup: 1 }), exercise(PULL, 'Klimmzug', { load: 'band' })],
           },
-          { id: UNIT_B, code: 'B1', name: 'Beine', exercises: [exercise(SQUAT, 'Kniebeuge')] },
+          {
+            id: UNIT_B,
+            code: 'B1',
+            name: 'Beine',
+            exercises: [exercise(SQUAT, 'Kniebeuge', { sets: 1, perSide: true })],
+          },
         ],
         cycle: [UNIT_A, CYCLE_REST, UNIT_B, CYCLE_REST],
         purgedAt: null,
@@ -140,14 +145,13 @@ test('suggests the last values; Enter ticks and starts the clock', async ({ page
   await expect.poll(ground).not.toBe(resting);
 });
 
-test('adds and removes a set, leaves one out and takes an exercise for today', async ({ page }) => {
+test('adds a set and takes it back, leaves one out and takes an exercise for today', async ({ page }) => {
   await open(page);
   const menu = (name: string) => sheet(page).getByRole('button', { name: `Aktionen für ${name}` });
   await menu('Rudern').click();
   await page.getByRole('menuitem', { name: 'Satz hinzufügen' }).click();
   await expect(field(page, 'Rudern, Satz 3, Last')).toBeVisible();
-  await menu('Rudern').click();
-  await page.getByRole('menuitem', { name: 'Satz entfernen' }).click();
+  await toast(page, 'Satz zu „Rudern“ hinzugefügt').getByRole('button', { name: 'Rückgängig' }).click();
   await expect(field(page, 'Rudern, Satz 3, Last')).toHaveCount(0);
   await menu('Klimmzug').click();
   await page.getByRole('menuitem', { name: 'Heute weglassen' }).click();
@@ -157,6 +161,36 @@ test('adds and removes a set, leaves one out and takes an exercise for today', a
   await page.getByRole('dialog').getByRole('combobox').fill('Seitheben');
   await page.getByRole('dialog').getByRole('option', { name: '„Seitheben“ verwenden' }).click();
   await expect(field(page, 'Seitheben, Satz 2, Wiederholungen')).toBeVisible();
+});
+
+test('a note is changed by a click on it; "je Seite" stays in it, also with one set', async ({ page }) => {
+  await open(page);
+  await tab(page, 'B1').click();
+  const note = (text: string) =>
+    sheet(page).getByRole('button', { name: `Notiz zu Kniebeuge: ${text}`, exact: true });
+  const input = sheet(page).getByRole('textbox', { name: 'Notiz', exact: true });
+  await note('je Seite').click();
+  await expect(input).toHaveValue('je Seite');
+  await input.fill('je Seite, tief');
+  await input.press('Enter');
+  await expect(note('je Seite, tief')).toBeVisible();
+  await toast(page, 'Notiz geändert').getByRole('button', { name: 'Rückgängig' }).click();
+  await note('je Seite').click();
+  await input.fill('tief');
+  await input.press('Enter');
+  await note('je Seite, tief').click();
+  await input.fill('');
+  await input.press('Enter');
+  await expect(note('je Seite')).toBeVisible();
+  await expect(toast(page, 'Notiz gelöscht')).toBeVisible();
+
+  // An exercise without one gets it from the menu.
+  await tab(page, 'A1').click();
+  await sheet(page).getByRole('button', { name: 'Aktionen für Rudern' }).click();
+  await page.getByRole('menuitem', { name: 'Notiz', exact: true }).click();
+  await input.fill('eng');
+  await input.press('Enter');
+  await expect(sheet(page).getByRole('button', { name: 'Notiz zu Rudern: eng' })).toBeVisible();
 });
 
 test('a whole training offline, reloaded on the way, ends once in the diary', async ({
@@ -180,6 +214,9 @@ test('a whole training offline, reloaded on the way, ends once in the diary', as
 
   // A pause that was forgotten.
   await page.getByRole('button', { name: 'Verlauf' }).click();
+  const log = page.locator('[data-slot="popover-content"]');
+  await expect(log.getByText('Rücken', { exact: true })).toBeVisible();
+  expect(await log.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
   await page.getByRole('button', { name: 'Pause nachtragen' }).click();
   const start = await page.getByLabel('Uhrzeit Gestartet').inputValue();
   const later = (minutes: number) => {

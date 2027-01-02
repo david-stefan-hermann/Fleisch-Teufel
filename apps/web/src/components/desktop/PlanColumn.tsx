@@ -4,6 +4,7 @@
  */
 import type { MouseEvent, PointerEvent, ReactNode, Ref } from 'react';
 import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 
 /** The columns; they scroll sideways. What follows the last one is `end`. */
 export function PlanBoard({
@@ -70,12 +71,13 @@ export function PlanColumn({
         className="flex h-14 items-center gap-2 border-b border-border px-3"
       >
         <div data-plan-grip="" className="min-w-0 flex-1 cursor-grab" onPointerDown={onGrab}>
-          <h2 className="truncate text-sm font-semibold">{code}</h2>
           {field ?? (
-            <p className="truncate text-xs text-muted-foreground" onDoubleClick={onRename}>
-              {name}
-            </p>
+            <h2 className="truncate text-sm font-semibold" onDoubleClick={onRename}>
+              {name || code}
+            </h2>
           )}
+          {/* The field of a rename is as high as both lines. */}
+          <p className={cn('truncate text-xs text-muted-foreground', field && 'invisible')}>Einheit {code}</p>
         </div>
         {menu}
       </header>

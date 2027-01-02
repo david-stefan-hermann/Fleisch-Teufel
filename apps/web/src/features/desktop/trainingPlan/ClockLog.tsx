@@ -51,12 +51,15 @@ const moment = (day: string, time: string) => atClock(day, time, dayStartHour() 
 const dayOf = (e: ClockEvent) => today(new Date(e.t));
 
 export function ClockLog({
+  name,
   log,
   lastSet,
   date,
   baseMs,
   onChange,
 }: {
+  /** The name of the unit, where nothing around it says it. */
+  name?: string;
   log: readonly ClockEvent[];
   /** When the last set was ticked. */
   lastSet: number | null;
@@ -98,8 +101,13 @@ export function ClockLog({
   return (
     <div data-timer-log="" className="grid gap-2">
       <div className="flex items-baseline justify-between gap-4">
-        <p className="text-sm font-semibold">Verlauf {fmtDayDot(date)}</p>
-        <span className="tabular text-sm text-muted-foreground" data-log-total="">
+        <div className="min-w-0">
+          {name && <p className="text-sm font-semibold">{name}</p>}
+          <p className={cn('text-sm', name ? 'text-muted-foreground' : 'font-semibold')}>
+            Verlauf {fmtDayDot(date)}
+          </p>
+        </div>
+        <span className="tabular shrink-0 text-sm text-muted-foreground" data-log-total="">
           {log.length ? `${Math.round(runTime({ log: [...log], baseMs }, at) / 60_000)} min` : ''}
         </span>
       </div>

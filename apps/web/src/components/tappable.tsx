@@ -360,13 +360,14 @@ export const inlineTargetClass =
  * (no negative margin). `inTitle`: the name of a record as the title in the page's content (`RecordTitle`,
  * through `NameTitle` and the name of `/diary-meal`): a block as wide as its words that wraps, its press
  * mark 8 px around the words on every side (negative margins), so the words start where a plain title
- * starts. `onPhoto` on the dark big photo view (the photo's day and time).
+ * starts. `small`: a line of small text under a name (the note of an exercise), as high as that line. `onPhoto` on the dark big photo view (the photo's day and time).
  */
 export function InlineTarget({
   className,
   asChild,
   twoLine,
   inTitle,
+  small,
   onPhoto,
   children,
   ...props
@@ -374,6 +375,7 @@ export function InlineTarget({
   asChild?: boolean;
   twoLine?: boolean;
   inTitle?: boolean;
+  small?: boolean;
   onPhoto?: boolean;
 }) {
   const Comp = asChild ? Slot.Root : 'button';
@@ -387,6 +389,7 @@ export function InlineTarget({
         // line), 8 px of press mark on each side and above and below the words (`-m-2 p-2`: the words keep
         // the place of a plain title), at least 44 px high.
         inTitle && '-my-2 flex h-auto min-h-11 w-fit py-2 text-left text-wrap after:inset-y-0',
+        small && 'h-5 after:inset-y-0',
         // On the dark big photo view: the hover of its surfaces, a light focus ring.
         onPhoto &&
           'hover:bg-photo-surface-2 active:bg-photo-surface-2 focus-visible:ring-focus-ring-on-photo',

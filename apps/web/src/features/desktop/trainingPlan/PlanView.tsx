@@ -116,6 +116,7 @@ export function PlanView({ plan }: { plan: TrainingPlan }) {
     startDropDrag(e, {
       name: columnName(column),
       area: () => view.current,
+      lifted: e.currentTarget.closest<HTMLElement>('[data-plan-column]'),
       locate: (x, y) => {
         const spot = inView(x, y) && betweenColumns(boxes('[data-plan-turn]', view.current), x);
         if (!spot || staysPut(from, spot.at)) return null;

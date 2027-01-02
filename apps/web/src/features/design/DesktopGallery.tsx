@@ -99,6 +99,7 @@ import { MonthGrid, MonthWeekdays } from '@/components/MonthGrid';
 import { Page, Section, SectionBody } from '@/components/Page';
 import { TextField } from '@/components/Field';
 import { RowTitle } from '@/components/RowTitle';
+import { InlineTarget } from '@/components/tappable';
 import { SwipeRow } from '@/components/SwipeRow';
 import { Button } from '@/components/ui/button';
 import { today } from '@/lib/day';
@@ -794,7 +795,7 @@ function TrainingSheetDemo() {
       ]),
     ),
   });
-  const named = (name: string, note: string) => (
+  const named = (name: string, note: ReactNode) => (
     <>
       <RowTitle text={name} still />
       <span className="block truncate text-xs text-muted-foreground">{note}</span>
@@ -818,7 +819,7 @@ function TrainingSheetDemo() {
         />
       </Block>
       <Block
-        name="SheetGrid, SheetCell, SheetTick, SheetDate, SheetNote, SheetValues, BandDot"
+        name="SheetGrid, SheetCell, SheetTick, SheetDate, SheetNote, SheetValues, BandDot, InlineTarget small"
         use="Das Blatt: fest bis heute, früher rollt"
       >
         <SheetGrid
@@ -893,9 +894,22 @@ function TrainingSheetDemo() {
             {
               id: 'z',
               name: 'Wadenheben',
-              lead: ['2', named('Wadenheben', 'je Seite'), '12-15'],
+              lead: ['2', named('Wadenheben', <InlineTarget small>je Seite</InlineTarget>), '12-15'],
               lines: [line('t4', '1', 'Wadenheben', '30', '15')],
               today: 'heute weggelassen',
+            },
+            {
+              id: 'o',
+              name: 'Weitere',
+              lead: ['3', 'Weitere', ''],
+              lines: [{ id: 'o', mark: '' }],
+              past: {
+                [dates[0]!]: (
+                  <SheetNote label="Ausfallschritte an diesem Tag" onOpen={() => {}}>
+                    Ausfallschritte
+                  </SheetNote>
+                ),
+              },
             },
           ]}
         />

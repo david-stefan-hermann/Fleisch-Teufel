@@ -63,11 +63,13 @@ export function ExerciseEditor({
   }));
   const type = (patch: Partial<typeof text>) => setText((t) => ({ ...t, ...patch }));
 
-  const save = (patch: Partial<PlanExercise>) =>
+  const write = (run: () => Promise<Change>) =>
     void inTurn(async () => {
-      const change = await tp.changeExercise(db, plan.id, exercise.id, patch);
+      const change = await run();
       if (change.length) total.current = joined(db, total.current, change);
     });
+  const save = (patch: Partial<PlanExercise>) =>
+    write(() => tp.changeExercise(db, plan.id, exercise.id, patch));
   const alt = exercise.alt;
   const typed = (field: keyof typeof numbers, n: number | null) =>
     setNumbers((all) => ({ ...all, [field]: n }));
@@ -168,7 +170,7 @@ export function ExerciseEditor({
             <SwitchRow
               label="je Seite"
               checked={exercise.perSide}
-              onCheckedChange={(perSide) => save({ perSide })}
+              onCheckedChange={(perSide) => write(() => tp.setPerSide(db, plan.id, exercise.id, perSide))}
             />
             <SwitchRow
               label="Supersatz mit der nächsten"

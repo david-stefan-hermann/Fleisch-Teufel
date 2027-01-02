@@ -275,3 +275,66 @@ test('takes back what was replaced or left out on an earlier day, and edits the 
   await page.getByRole('menuitem', { name: 'Weglassen zurücknehmen' }).click();
   await expect(field(page, `Klimmzug, Satz 1, ${short(day)}, Wiederholungen`)).toHaveValue('6');
 });
+
+test('an exercise of one day stands under "Weitere"; arrows go a day on', async ({ page }) => {
+  const { session, day } = await open(page);
+  const dates = await Promise.all([...Array(14)].map((_, i) => appDay(page, -20 - i)));
+  const extra = row(session, 'exonceeeee', 'Ausfallschritte', 3, { '1': cell('20', '10') });
+  await push(page, [
+    { ...extra, data: { ...extra.data, extra: true } },
+    ...dates.flatMap((date) => {
+      const id = freeSessionId(UNIT, date, []);
+      return [
+        {
+          table: 'trainingSessions',
+          data: {
+            ...base(id),
+            ...{ planId: PLAN, unitId: UNIT, unitName: 'A1 Rücken', date, state: 'done' },
+            ...{
+              log: null,
+              baseMs: null,
+              minutes: 45,
+              logged: false,
+              seen: null,
+              marks: null,
+              purgedAt: null,
+            },
+          },
+        },
+        row(id, ROW, 'Rudern', 0, { '1': cell('violett', '10') }),
+      ];
+    }),
+  ]);
+  await page.reload();
+  const line = sheet(page).locator('tr[data-block="Weitere"]');
+  const once = line.getByRole('button', { name: `„Ausfallschritte“ am ${short(day)}` });
+  await expect(once).toHaveText('Ausfallschritte', { timeout: 30_000 });
+  await expect(line).toContainText('3');
+  // Right above the line that adds one, and not among the exercises the plan lost.
+  await expect(line.locator('xpath=following-sibling::tr[1]')).toContainText('Übung nur heute hinzufügen');
+  await expect(sheet(page).getByRole('button', { name: 'Frühere Übungen 1' })).toBeVisible();
+  await once.click();
+  const dialog = page.getByRole('dialog', { name: 'Ausfallschritte' });
+  await expect(dialog.getByLabel('Ausfallschritte, Satz 1, Last')).toHaveValue('20');
+  await dialog.getByRole('button', { name: 'Fertig' }).click();
+
+  // Load and repetitions are equally wide.
+  const widths = await sheet(page)
+    .locator('col')
+    .evaluateAll((els) => els.slice(4, -1).map((el) => el.getBoundingClientRect().width));
+  widths.splice(2, 1);
+  for (let i = 0; i < widths.length; i += 2) expect(widths[i]).toBe(widths[i + 1]);
+
+  const older = page.getByRole('button', { name: 'Ein Tag älter' });
+  const newer = page.getByRole('button', { name: 'Ein Tag neuer' });
+  const rolled = () => sheet(page).evaluate((el) => el.scrollLeft);
+  await expect(newer).toHaveCount(0);
+  await older.click();
+  await expect.poll(rolled).toBe(widths[2]! * 2);
+  await older.click();
+  await expect.poll(rolled).toBe((widths[2]! + widths[4]!) * 2);
+  await newer.click();
+  await newer.click();
+  await expect.poll(rolled).toBe(0);
+  await expect(newer).toHaveCount(0);
+});

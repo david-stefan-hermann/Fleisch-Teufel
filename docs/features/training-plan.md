@@ -34,6 +34,8 @@ Pure functions in `packages/shared` (`trainingPlan.ts`, `trainingClock.ts`, `tra
   the upper end last time.
 - A tick writes the suggestion down. An exercise whose sets are all `x` is left out without saying so (`isLeftOut`);
   "Doch machen" brings the fields back.
+- The note of an exercise contains "je Seite" while it is done per side (`exerciseNote`): the switch in the plan puts it in
+  front or takes it out (`noteWithoutSide`) and leaves the rest; a note emptied or deleted leaves "je Seite".
 - "Beenden" is one transaction: every exercise gets its row, open sets are taken over or left as `x` (what was typed is
   kept in `open`), the session is done, the diary entry is written.
 - "Weiter trainieren" works for every finished training, also old ones: same date, all values and ticks, open sets
@@ -65,6 +67,11 @@ page derives from the past is cached per list of it (`once` in `sheetModel.ts`).
   the `SheetGrid` ([`../design-system/desktop.md`](../design-system/desktop.md), "A training sheet"): fixed columns up to
   today, earlier days to the right, newest first. Left column of a date: tap opens the app's calendar, ⋯ and right click
   give go on and delete; a tap on the duration at the foot opens duration and clock. Earlier values are changed in place; a changed cell has a corner.
+- Below the name of an exercise stands its note, a click changes it in place, an empty one deletes it. With one set the
+  exercise gets a second line for it.
+- An exercise of one day only ("nur heute") stands on later days in the line "Weitere", right above "Übung nur heute
+  hinzufügen": its name in the column of its day, a tap opens its values. Exercises the plan lost are in "Frühere Übungen".
+- A set is added in the ⋯ of an exercise (with "Rückgängig"), never removed there: one that is not done is `x`.
 - "Plan": units as columns, exercises and units moved by dragging, a dialog per exercise, removed units come back.
 - Windows of an exercise: figure in 3D left, right the history of working sets (the last eight) and the best weight,
   or the search of the collection. Centred (`place="center"`).

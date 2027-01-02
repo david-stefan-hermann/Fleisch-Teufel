@@ -7,6 +7,7 @@ import {
   effectiveSession,
   entryFor,
   exerciseEntrySchema,
+  exerciseNote,
   exerciseNumbers,
   freeSessionId,
   idSchema,
@@ -15,6 +16,7 @@ import {
   lastValues,
   loadColor,
   nextUnit,
+  noteWithoutSide,
   placeBefore,
   readyForMore,
   reopenSession,
@@ -682,5 +684,22 @@ describe('taking back a change (placeBefore)', () => {
   });
   it('takes what another device had replaced alone', () => {
     expect(ids('lost')).toEqual(['lost']);
+  });
+});
+
+describe('the note of an exercise', () => {
+  it('has "je Seite" in front while it is done per side, once', () => {
+    expect(exerciseNote({ note: '', perSide: true })).toBe('je Seite');
+    expect(exerciseNote({ note: 'langsam', perSide: true })).toBe('je Seite, langsam');
+    expect(exerciseNote({ note: 'langsam, Je Seite', perSide: true })).toBe('langsam, Je Seite');
+    expect(exerciseNote({ note: 'langsam', perSide: false })).toBe('langsam');
+    expect(exerciseNote({ note: 'x'.repeat(500), perSide: true })).toHaveLength(500);
+  });
+  it('loses only "je Seite"', () => {
+    expect(noteWithoutSide('je Seite')).toBe('');
+    expect(noteWithoutSide('je Seite, langsam')).toBe('langsam');
+    expect(noteWithoutSide('langsam, je Seite, tief')).toBe('langsam, tief');
+    expect(noteWithoutSide('10 je Seite langsam')).toBe('10 langsam');
+    expect(noteWithoutSide('langsam, tief')).toBe('langsam, tief');
   });
 });

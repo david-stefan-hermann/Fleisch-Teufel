@@ -28,6 +28,7 @@ export function InlineName({
   label = 'Name',
   placeholder,
   maxLength = 120,
+  clearable = false,
   onSave,
   onClose,
   wrap = false,
@@ -41,7 +42,9 @@ export function InlineName({
   label?: string;
   placeholder?: string;
   maxLength?: number;
-  /** Only with a new, non-empty name. */
+  /** What is changed may go (a note): an empty field is saved too, as ''. */
+  clearable?: boolean;
+  /** Only with a new name, an empty one only when `clearable`. */
   onSave: (name: string) => unknown;
   /** Always at the end: saved or cancelled. */
   onClose: () => void;
@@ -59,7 +62,7 @@ export function InlineName({
   const [empty, setEmpty] = useState(!initial.trim());
   const take = (text: string) => {
     const next = text.replace(/\s+/g, ' ').trim();
-    if (next && next !== name) onSave(next);
+    if ((next || clearable) && next !== name) onSave(next);
   };
   const end = (field: HTMLInputElement | HTMLTextAreaElement, save: boolean, byKey = false) => {
     if (over.current) return;
@@ -149,7 +152,10 @@ export function InlineName({
           fieldClassName,
         )}
       />
-      <FieldCheck empty={empty} onTake={() => box.current && end(box.current, true, true)} />
+      <FieldCheck
+        empty={empty && !(clearable && name)}
+        onTake={() => box.current && end(box.current, true, true)}
+      />
     </span>
   );
 }

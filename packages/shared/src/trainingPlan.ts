@@ -204,6 +204,28 @@ export function setKeysOf(
   );
 }
 
+// ---------------------------------------------------------------- the note
+
+const SIDE = 'je Seite';
+const NOTE_MAX = 500;
+const hasSide = (note: string) => /\bje seite\b/i.test(note);
+
+/** The note of an exercise as it shows and is edited: one per side says so, in front unless the text has it already. */
+export function exerciseNote({ note, perSide }: Pick<PlanExercise, 'note' | 'perSide'>): string {
+  const text = note.trim();
+  return (!perSide || hasSide(text) ? text : [SIDE, text].filter(Boolean).join(', ')).slice(0, NOTE_MAX);
+}
+
+/** The note without "je Seite"; the rest of it stays. */
+export function noteWithoutSide(note: string): string {
+  const at = note.search(/\bje seite\b/i);
+  if (at < 0) return note;
+  const [before, after] = [note.slice(0, at), note.slice(at + SIDE.length)];
+  const [left, right] = [before.replace(/[\s,;]+$/, ''), after.replace(/^[\s,;.]+/, '')];
+  const comma = /[,;]\s*$/.test(before) || /^\s*[,;]/.test(after);
+  return left && right ? `${left}${comma ? ', ' : ' '}${right}` : left || right;
+}
+
 // ---------------------------------------------------------------- the past
 
 /** A session with its rows, its date the one that counts (`effectiveSession`). */

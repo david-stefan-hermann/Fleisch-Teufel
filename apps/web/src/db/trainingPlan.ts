@@ -15,6 +15,7 @@ import {
   CYCLE_REST,
   effectiveSession,
   entryFor,
+  exerciseNote,
   finishClock,
   freeSessionId,
   madeValue,
@@ -24,6 +25,7 @@ import {
   MAX_PLAN_UNITS,
   MAX_SETS,
   MAX_WARMUP_SETS,
+  noteWithoutSide,
   placeBefore,
   reopenClock,
   reopenSession as reopened,
@@ -1037,6 +1039,25 @@ export const changeExercise = (
   exerciseId: string,
   patch: Partial<Omit<PlanExercise, 'id'>>,
 ): Promise<Change> => editPlan(db, planId, (p) => void Object.assign(exerciseIn(p, exerciseId) ?? {}, patch));
+/** The note as it was typed; empty: none. "je Seite" stays as long as the exercise is done per side. */
+export const setNote = (db: UserDb, planId: string, exerciseId: string, note: string): Promise<Change> =>
+  editPlan(db, planId, (p) => {
+    const e = exerciseIn(p, exerciseId);
+    if (e) e.note = exerciseNote({ note, perSide: e.perSide });
+  });
+/** Done per side or not: the note gets "je Seite" in front or loses it, the rest of it stays. */
+export const setPerSide = (
+  db: UserDb,
+  planId: string,
+  exerciseId: string,
+  perSide: boolean,
+): Promise<Change> =>
+  editPlan(db, planId, (p) => {
+    const e = exerciseIn(p, exerciseId);
+    if (!e) return;
+    e.perSide = perSide;
+    e.note = perSide ? exerciseNote(e) : noteWithoutSide(e.note);
+  });
 /** Another exercise in its place, with an id of its own: the past of the old one is not its past. */
 export async function replaceExercise(
   db: UserDb,

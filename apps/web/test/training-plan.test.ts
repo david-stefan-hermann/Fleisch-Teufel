@@ -152,6 +152,22 @@ describe('the column of today', () => {
     await tp.changeSets(db, day(TODAY), ex[1]!, -1);
     expect(await tp.changeSets(db, day(TODAY), ex[1]!, -1)).toEqual([]);
   });
+  it('the note says "je Seite" while the exercise is done per side, and keeps its own text', async () => {
+    const note = async () =>
+      (await db.trainingPlans.get(planId))!.units.flatMap((u) => u.exercises).find((e) => e.id === ex[0])!
+        .note;
+    await tp.setNote(db, planId, ex[0]!, 'Ellbogen eng');
+    await tp.setPerSide(db, planId, ex[0]!, true);
+    expect(await note()).toBe('je Seite, Ellbogen eng');
+    const cleared = await tp.setNote(db, planId, ex[0]!, '');
+    expect(await note()).toBe('je Seite');
+    expect(await back(cleared)).toBe(true);
+    expect(await note()).toBe('je Seite, Ellbogen eng');
+    await tp.setPerSide(db, planId, ex[0]!, false);
+    expect(await note()).toBe('Ellbogen eng');
+    await tp.setNote(db, planId, ex[0]!, '');
+    expect(await note()).toBe('');
+  });
   it('leaving an exercise out or doing another one keeps its sets', async () => {
     const ref = day(TODAY);
     await tp.tickSet(db, ref, ex[0]!, '1', true, { l: '40', r: '10' });

@@ -111,6 +111,8 @@ test('a unit is dragged to where the line stands, and nothing else is marked', a
   await open(page);
   const heads = () => columns(page).evaluateAll((els) => els.map((el) => el.getAttribute('aria-label')));
   expect(await heads()).toEqual(['A1', 'Pause', 'B1']);
+  await expect(column(page, 'A1').getByRole('heading')).toHaveText('Rücken');
+  await expect(column(page, 'A1').getByText('Einheit A1')).toBeVisible();
   const first = (await column(page, 'A1').boundingBox())!;
   const last = (await column(page, 'B1').boundingBox())!;
   await drag(
@@ -121,6 +123,8 @@ test('a unit is dragged to where the line stands, and nothing else is marked', a
       const mark = (await line(page).boundingBox())!;
       expect(mark.height).toBeGreaterThan(mark.width);
       expect(mark.x + mark.width).toBeLessThanOrEqual(first.x);
+      // The whole column is what goes.
+      await expect(column(page, 'B1')).toHaveAttribute('data-drag-source', '');
     },
   );
   await expect(line(page)).toHaveCount(0);
