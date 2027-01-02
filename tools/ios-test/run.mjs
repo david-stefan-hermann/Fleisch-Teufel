@@ -195,6 +195,8 @@ const SCENARIOS = {
   /** The app ended while an entry is changed: the next start by the icon leads back into the list, the text in the field. */
   async resume(note) {
     if (!state.standalone) return;
+    // The list opens where it was left, the row may lie outside the screen.
+    await freeView(row('Artikel 12'));
     await tap(pencil('Artikel 12'));
     await sleep(1500);
     await type('x');
@@ -784,6 +786,8 @@ const SCENARIOS = {
   },
   /** From the menu right into the field. */
   async 'new-group'(note) {
+    await toList(0);
+    await sleep(600);
     await tap(named('Aktionen für die Liste'));
     await sleep(500);
     await tap(named('Auswählen'));
