@@ -13,7 +13,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { UserDb } from '@/db/dexie';
 import { prepareMealTarget } from '@/db/diaryMeals';
 import { logFoodEntry, logQuickEntry, logTrainings } from '@/db/entries';
-import { saveRecord } from '@/db/write';
+import { changing, undoChange } from '@/db/change';
+import { deleteRecord, patchRecord, saveRecord } from '@/db/write';
 import { SportPage } from '@/features/exercise/SportPage';
 import { FoodLogPage } from '@/features/foods/FoodLogPage';
 import { QuickAddPage } from '@/features/foods/QuickAddPage';
@@ -288,6 +289,117 @@ describe.each(Object.entries(twins))('%s asks before a change is lost', (_name, 
     expect(save.disabled).toBe(true);
     await answer('Verwerfen');
     await atDiary();
+  });
+});
+
+describe('the entry changes elsewhere while its page is open', () => {
+  const food = (quantity: number, over: object = {}) =>
+    patchRecord(db, 'foodEntries', ids.entry, {
+      quantity,
+      grams: quantity,
+      nutrients: { ENERCC: quantity * 4 },
+      ...over,
+    });
+  const quick = (kcal: number, over: object = {}) =>
+    patchRecord(db, 'foodEntries', ids.quick, { nutrients: { ENERCC: kcal }, ...over });
+  const training = (minutes: number, over: object = {}) =>
+    patchRecord(db, 'exerciseEntries', ids.training, {
+      minutes,
+      kcal: trainingKcal(8, 80, minutes),
+      ...over,
+    });
+  const steps = (kcal: number, over: object = {}) =>
+    patchRecord(db, 'exerciseEntries', `s:${DAY}`, { kcal, ...over });
+  type Write = (value: number, over?: object) => Promise<unknown>;
+  const writes: [string, Write, () => string, 'foodEntries' | 'exerciseEntries'][] = [
+    ['/entry', food, () => ids.entry, 'foodEntries'],
+    ['/quick-add', quick, () => ids.quick, 'foodEntries'],
+    ['/exercise-entry', training, () => ids.training, 'exerciseEntries'],
+    ['/steps', steps, () => `s:${DAY}`, 'exerciseEntries'],
+  ];
+  const field = (label: string) => screen.getByLabelText<HTMLInputElement>(label);
+  const banner = () => screen.queryByRole('alert');
+  const press = (name: string) => act(async () => fireEvent.click(screen.getByRole('button', { name })));
+  const elsewhere = async (write: () => Promise<unknown>) => {
+    await act(async () => void (await write()));
+    await settle();
+  };
+
+  describe.each(writes)('%s', (name, write, id, table) => {
+    const t = twins[name]!;
+
+    it('untouched it shows the new state, and nothing is a change', async () => {
+      await open(t.href());
+      await screen.findByLabelText(t.field);
+      await elsewhere(() => write(70));
+      expect(field(t.field).value).toBe('70');
+      expect(banner()).toBeNull();
+      expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Änderungen übernehmen' }).disabled).toBe(
+        true,
+      );
+    });
+
+    it('with a change it asks: keeps it, or starts from the new state', async () => {
+      await open(t.href());
+      await type(t.field, t.next);
+      await elsewhere(() => write(70));
+      expect(banner()).not.toBeNull();
+      expect(field(t.field).value).toBe(t.next);
+      await press('Meine Änderungen behalten');
+      expect(banner()).toBeNull();
+      expect(field(t.field).value).toBe(t.next);
+      await elsewhere(() => write(90));
+      await press('Neu laden');
+      expect(banner()).toBeNull();
+      expect(field(t.field).value).toBe('90');
+      await type(t.field, t.next);
+      await press('Änderungen übernehmen');
+      await atDiary();
+      expect(await t.stored()).toBe(t.after);
+    });
+
+    it('no question for the same content, for what was typed here too, and for an undo on this device', async () => {
+      const change = await changing(db, [db.table(table)], () => write(70));
+      await open(t.href());
+      await type(t.field, t.next);
+      await elsewhere(() => write(70));
+      expect(banner()).toBeNull();
+      await elsewhere(() => write(Number(t.next)));
+      expect(banner()).toBeNull();
+      await elsewhere(() => write(70));
+      expect(field(t.field).value).toBe('70');
+
+      await elsewhere(async () => {
+        const again = await changing(db, [db.table(table)], () => write(75));
+        change.splice(0, change.length, ...again);
+      });
+      await type(t.field, t.next);
+      await elsewhere(() => undoChange(db, change));
+      expect(await t.stored()).toBe(70);
+      expect(banner()).toBeNull();
+      expect(field(t.field).value).toBe(t.next);
+    });
+
+    it('deleted elsewhere: the page says so, nothing brings it back', async () => {
+      await open(t.href());
+      await type(t.field, t.next);
+      await elsewhere(() => deleteRecord(db, table, id()));
+      expect(screen.queryByLabelText(t.field)).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Änderungen übernehmen' })).toBeNull();
+      expect((await db.table(table).get(id())).deleted).toBe(true);
+    });
+  });
+
+  it('a change while the own food is edited is seen on the way back', async () => {
+    await open(twins['/entry']!.href());
+    await type('Menge', '80');
+    const edit = await headItem('Bearbeiten');
+    await act(async () => fireEvent.click(edit));
+    await screen.findByText('Lebensmittel-Editor');
+    await elsewhere(() => food(70));
+    await ways['Browser-Zurück']();
+    expect((await screen.findByLabelText<HTMLInputElement>('Menge')).value).toBe('80');
+    expect(banner()).not.toBeNull();
   });
 });
 

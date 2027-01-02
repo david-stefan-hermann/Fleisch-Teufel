@@ -1,7 +1,19 @@
 import type { UserDb } from '@/db/dexie';
 import { weightChange, type WeightWrite } from '@/db/weights';
 import { fmt2 } from './format';
+import { notify } from './notify';
 import { notifyChanged } from './notifyChanged';
+
+/**
+ * The toast after a weight was logged or changed: with "Rückgängig", which takes a new one out again (like every log,
+ * `notifyLogged`) and puts a replaced one back (`notifyWeightReplaced`). `same`: what a save says that changed nothing.
+ */
+export function notifyWeight(db: UserDb, write: WeightWrite, same: string): void {
+  const { prev, record } = write;
+  if (notifyWeightReplaced(db, write)) return;
+  if (prev && !prev.deleted) return void notify.success(same);
+  notifyChanged(db, 'Gewicht', weightChange(write), { message: `${fmt2(record.kg)} kg eingetragen` });
+}
 
 /**
  * The toast after a weight was written over another one of its day: both values and "Rückgängig", which puts

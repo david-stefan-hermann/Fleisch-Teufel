@@ -46,7 +46,7 @@ Paths are relative to `apps/web/src` unless they start with `apps/`, `packages/`
   `StepsRowBody` also in the day image): steps, distance and the kcal burned, no mark whether they count (the calorie
   card's row "Training" adds only what is credited).
 - Page `/steps/$date` (`features/steps/StepsPage.tsx`): data, kcal via `TrainingKcal`; the trash deletes at once with
-  undo; changed kcal say "Schritte von 320 auf 300 kcal geändert" with undo (`notifyChanged`). `/exercise-entry` of a steps entry redirects there. Trash section "Schritte" (`trashedSteps`). Daily CSV
+  undo; kcal changed elsewhere while it is open: `useStoredEntry` ([`navigation.md`](navigation.md)); changed kcal say "Schritte von 320 auf 300 kcal geändert" with undo (`notifyChanged`). `/exercise-entry` of a steps entry redirects there. Trash section "Schritte" (`trashedSteps`). Daily CSV
   columns "Schritte", "Distanz (m)" and, last, "Schritte kcal", which "Training kcal" does not contain.
 - The status this device remembers (`useStepsStatus`) is null while the server never answered: unknown, never "nicht
   eingerichtet". Settings then show a `Skeleton`, or "Nur online verfügbar" when the request failed (asked again once

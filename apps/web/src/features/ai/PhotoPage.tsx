@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import { useDb } from '@/app/session';
 import type { MealPick } from '@/db/diaryMeals';
 import { AnalyzingOverlay } from '@/components/AnalyzingOverlay';
+import { CardActions } from '@/components/CardActions';
 import { DayNote } from '@/components/DayNote';
 import { HeaderMealPicker } from '@/components/HeaderMealPicker';
 import { Page, Section, SectionBody } from '@/components/Page';
@@ -76,7 +77,7 @@ export function PhotoPage() {
     );
   const activeId = review ?? null;
   const [aiEnabled, setAiEnabled] = useState<boolean | null>(null);
-  const flow = usePhotoFlow({ date, meal, dm, mn, openReview, closeForm });
+  const flow = usePhotoFlow({ date, meal, dm, mn, form, openReview, closeForm });
   const { shots, adding, analyzing, logging, entry } = flow;
 
   useEffect(() => {
@@ -104,8 +105,8 @@ export function PhotoPage() {
   const preview = shots.length > 0;
   const typing = form && !preview;
   // The AI may be off on the server; unknown (offline) still queues the description for later.
-  const canAnalyze = aiEnabled !== false && quickEntryHasText(entry);
-  const canLog = quickEntryValid(entry);
+  const canAnalyze = aiEnabled !== false && !!entry && quickEntryHasText(entry);
+  const canLog = !!entry && quickEntryValid(entry);
   const busy = analyzing || adding || logging;
   const analyzeLabel = shots.length > 1 ? `Analysieren (${shots.length} Fotos)` : 'Analysieren';
   return (
@@ -168,23 +169,37 @@ export function PhotoPage() {
           onAnalyze={(text, replaces) => void flow.analyze(text, replaces)}
         />
       ) : typing ? (
-        <Section>
-          <SectionBody>
-            <QuickEntryFields
-              value={entry}
-              onChange={flow.setEntry}
-              disabled={analyzing || logging}
-              autoFocus
-            />
-            {analyzing && (
-              <AnalyzingOverlay
-                box
-                title="Analysiere Beschreibung…"
-                steps={['Lese die Beschreibung', 'Suche die Lebensmittel', 'Schätze die Mengen']}
+        // Read from the device: nothing while it reads.
+        entry && (
+          <Section>
+            <SectionBody>
+              <QuickEntryFields
+                value={entry}
+                onChange={flow.setEntry}
+                disabled={analyzing || logging}
+                autoFocus
               />
+              {analyzing && (
+                <AnalyzingOverlay
+                  box
+                  title="Analysiere Beschreibung…"
+                  steps={['Lese die Beschreibung', 'Suche die Lebensmittel', 'Schätze die Mengen']}
+                />
+              )}
+            </SectionBody>
+            {flow.removeEntry && (
+              <CardActions>
+                <Button
+                  variant="destructive-outline"
+                  disabled={busy}
+                  onClick={() => void flow.removeEntry?.()}
+                >
+                  Entwurf löschen
+                </Button>
+              </CardActions>
             )}
-          </SectionBody>
-        </Section>
+          </Section>
+        )
       ) : (
         <>
           {aiEnabled === false && (

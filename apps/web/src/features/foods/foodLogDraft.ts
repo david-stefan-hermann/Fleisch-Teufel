@@ -11,6 +11,16 @@ export interface FoodLogDraft {
   quantity: number | null;
   /** Editing an entry: the meal picked in the head, not taken over yet. */
   move?: MealPick | null;
+  /** Editing an entry: the stored state the form stood on, so a change made elsewhere meanwhile is still seen. */
+  base?: EntryAmount;
+}
+
+/** What the food page shows of a stored entry. */
+export interface EntryAmount {
+  portion: Portion;
+  quantity: number | null;
+  /** The id of its diary meal; undefined while logging something new. */
+  dm?: string;
 }
 
 interface Stored extends FoodLogDraft {
@@ -44,7 +54,7 @@ export function peekFoodLogDraft(pathname: string, entryKey: string | undefined)
     // Older drafts may carry `extraDays` (multi-day logging, removed in round 7) and the meal (the page
     // logs into the meal of its URL since the target is chosen before it); both are ignored.
     const move = typeof s.move?.meal === 'number' ? { move: s.move } : {};
-    return { portion: s.portion!, quantity: s.quantity!, ...move };
+    return { portion: s.portion!, quantity: s.quantity!, ...move, ...(s.base && { base: s.base }) };
   } catch {
     return null;
   }

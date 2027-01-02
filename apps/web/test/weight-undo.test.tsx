@@ -217,15 +217,29 @@ describe('a weight that replaces another one', () => {
     await waitFor(async () => expect((await stored(YESTERDAY))?.kg).toBe(82));
   });
 
-  it('nothing to take back: the same value again, a day without a weight', async () => {
+  it('nothing to take back: the same value again', async () => {
     await seed(YESTERDAY, 82);
     render(<ProgressPage />);
     await change('82');
     await waitFor(() => expect(toasts.success).toHaveBeenCalledWith('Änderungen übernommen'));
-    cleanup();
-    await log('81');
-    await waitFor(() => expect(toasts.success).toHaveBeenCalledWith('81 kg eingetragen'));
     expect(toasts.undo).not.toHaveBeenCalled();
+  });
+
+  it('a new weight on a day without one goes again, also from the trash, unless it changed since', async () => {
+    await log('81');
+    await waitFor(() => expect(toasts.undo).toHaveBeenCalledWith('81 kg eingetragen', expect.any(Function)));
+    expect(toasts.success).not.toHaveBeenCalled();
+    undo();
+    await waitFor(async () => expect((await stored(TODAY))?.deleted).toBe(true));
+    expect((await stored(TODAY))!.purgedAt).toBeTruthy();
+    cleanup();
+
+    await log('80');
+    await waitFor(() => expect(toasts.undo).toHaveBeenCalledWith('80 kg eingetragen', expect.any(Function)));
+    await patchRecord(sessionDb, 'weightEntries', dayId.weight(TODAY), { kg: 79 });
+    undo();
+    await waitFor(() => expect(toasts.note).toHaveBeenCalledWith('Gewicht inzwischen neu geändert'));
+    expect(await stored(TODAY)).toMatchObject({ kg: 79, deleted: false });
   });
 
   it("the calculator's weight over today's", async () => {

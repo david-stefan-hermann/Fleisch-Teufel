@@ -68,6 +68,12 @@ function versionNow(db: UserDb, c: RecordChange): number {
   return version;
 }
 
+/** Whether the version a record has now was written by an undo on this device. */
+export const undoneHere = (db: UserDb, table: SyncTable, record: Pick<AnySyncRecord, 'id' | 'updatedAt'>) =>
+  [...(restoredAs.get(db) ?? [])].some(
+    ([from, version]) => version === record.updatedAt && from.startsWith(`${table}:${record.id}:`),
+  );
+
 const same = (a: AnySyncRecord, b: AnySyncRecord) =>
   stableStringify({ ...a, updatedAt: 0 }) === stableStringify({ ...b, updatedAt: 0 });
 

@@ -1,13 +1,15 @@
+import { uuidv7 } from '@ft/shared';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useLayoutEffect } from 'react';
 import { beforeEach, expect, it, vi } from 'vitest';
+import { UserDb } from '@/db/dexie';
 import { PhotoPreview } from '@/features/ai/PreviewStep';
 import { usePhotoFlow } from '@/features/ai/usePhotoFlow';
 import { storeAssistantHint } from '@/features/assistant/hint';
 
 /** The X of a photo before the analysis: "Rückgängig" puts it back, with the hint when it was the last. */
 
-const db = { aiQueue: { get: vi.fn(async () => undefined) } };
+let db: UserDb;
 vi.mock('@/app/session', () => ({ useDb: () => db }));
 const toasts = vi.hoisted(() => ({ undo: [] as { text: string; back: () => void; open: boolean }[] }));
 vi.mock('@/lib/notify', () => ({
@@ -39,7 +41,13 @@ vi.mock('@/lib/logFlow', () => ({
 let flow: ReturnType<typeof usePhotoFlow>;
 /** The preview as `PhotoPage` mounts it: only while there is a photo. */
 function Harness() {
-  const f = usePhotoFlow({ date: '2026-12-19', meal: 1, openReview: vi.fn(), closeForm: vi.fn() });
+  const f = usePhotoFlow({
+    date: '2026-12-19',
+    meal: 1,
+    form: false,
+    openReview: vi.fn(),
+    closeForm: vi.fn(),
+  });
   useLayoutEffect(() => {
     flow = f;
   });
@@ -62,6 +70,7 @@ const ids = () => flow.shots.map((s) => s.id);
 
 beforeEach(() => {
   cleanup();
+  db = new UserDb(`photo-undo-${uuidv7()}`);
   toasts.undo.length = 0;
   enqueuePhotos.mockClear();
   sessionStorage.clear();

@@ -16,6 +16,7 @@ import { notifyChanged } from '@/lib/notifyChanged';
 import { notifyLogged } from '@/lib/notifyLogged';
 import { useDb } from '@/app/session';
 import { AmountEditor, type Amount } from '@/components/AmountEditor';
+import { ConflictBanner } from '@/components/ConflictBanner';
 import { DiscardDialog } from '@/components/DiscardDialog';
 import { Footnote } from '@/components/Footnote';
 import { RecordTitle } from '@/components/RecordTitle';
@@ -30,6 +31,7 @@ import { PageSkeleton } from '@/components/PageSkeleton';
 import { useDelayed } from '@/hooks/useDelayed';
 import { addFoodToDraft } from '@/db/aiDraft';
 import { mealIdOf, type MealPick } from '@/db/diaryMeals';
+import { undoneHere } from '@/db/change';
 import { logFoodEntry, updateFoodEntry } from '@/db/entries';
 import { entryPin, foodPin } from '@/db/pins';
 import { deleteUserPortion, saveUserPortion } from '@/db/portions';
@@ -39,12 +41,13 @@ import { useDayTargets, useToday } from '@/hooks/data';
 import { usePinAction, usePinIndex } from '@/hooks/usePins';
 import { useEntryForm } from '@/hooks/useEntryForm';
 import type { LeaveTarget } from '@/hooks/useLeaveGuard';
+import { useStoredEntry } from '@/hooks/useStoredEntry';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { basePortion, editorPortions, isBasePortion, normalizeAmount } from '@/lib/amounts';
 import { addItemsToTarget, targetGoneText } from '@/features/meals/addToTarget';
 import { formatInto, openTarget, parseFoodInto, returnFromInto, type FoodInto } from '@/lib/into';
 import { prepareFlowTarget, useMealPickInUrl, useReturnToDiary } from '@/lib/logFlow';
-import { dropFoodLogDraft, peekFoodLogDraft, stashFoodLogDraft } from './foodLogDraft';
+import { dropFoodLogDraft, peekFoodLogDraft, stashFoodLogDraft, type EntryAmount } from './foodLogDraft';
 import { renamedForWeight } from './customFoodForm';
 import { PortionDialog } from './PortionDialog';
 
@@ -177,9 +180,10 @@ function FoodLogForm(props: FormProps) {
   const [draft] = useState(() => peekFoodLogDraft(location.pathname, location.state.__TSR_key));
   useEffect(() => dropFoodLogDraft(location.pathname), [location.pathname]);
   const custom = useLiveQuery(() => userPortions(db, food.id), [db, food.id]);
+  const stored = !!entry;
   const lastUsed = useLiveQuery(
     async () =>
-      entry
+      stored
         ? null
         : ((
             await db.foodEntries
@@ -189,7 +193,7 @@ function FoodLogForm(props: FormProps) {
               .reverse()
               .sortBy('loggedAt')
           )[0] ?? null),
-    [db, food.id, entry],
+    [db, food.id, stored],
   );
   // Read from the device: nothing while it reads.
   if (custom === undefined || lastUsed === undefined) return null;
@@ -226,6 +230,7 @@ function FoodLogForm(props: FormProps) {
       start={from}
       initial={stashed ? normalizeAmount(stashed, food.unit) : from}
       initialMove={(entry && draft?.move) || null}
+      initialBase={(entry && draft?.base) || undefined}
     />
   );
 }
@@ -243,13 +248,16 @@ function FoodLogEditor({
   start,
   initial,
   initialMove,
+  initialBase,
 }: FormProps & {
   customPortions: (Portion & { id: string })[];
-  /** The amount as stored: what counts as unchanged. */
+  /** The amount a new entry begins with; of a stored one as it is now. */
   start: Initial;
   /** The amount the form opens with: the stashed one, else `start`. */
   initial: Initial;
   initialMove: MealPick | null;
+  /** The stored state the stashed form was begun on. */
+  initialBase: EntryAmount | undefined;
 }) {
   const db = useDb();
   const todayNow = useToday();
@@ -271,7 +279,7 @@ function FoodLogEditor({
   const pickMove = (pick: MealPick) =>
     setMove(entryMeal && pick.dm === entryMeal.dm && pick.meal === entryMeal.meal ? null : pick);
   const [amount, setAmount] = useState<Amount>({ portion: initial.portion, quantity: initial.quantity });
-  const [unchanged] = useState(start);
+  const [first] = useState(start);
   const [portionDialog, setPortionDialog] = useState(false);
   // The chosen portion when it is one the person added here: the menu changes or deletes it.
   const chosenOwn = customPortions.find((p) => samePortion(p, amount.portion));
@@ -346,9 +354,26 @@ function FoodLogEditor({
     if (food.id) await rememberFood(db, food);
   }
   // What the form of a logged entry changed; a new one is left without a question.
-  const dirty =
-    !!entry &&
-    (move !== null || quantity !== unchanged.quantity || !samePortion(effectivePortion, unchanged.portion));
+  const {
+    dirty: changed,
+    conflict,
+    base,
+  } = useStoredEntry<EntryAmount>({
+    stored: entry
+      ? { portion: start.portion, quantity: start.quantity, dm: entryMeal?.dm }
+      : { portion: first.portion, quantity: first.quantity },
+    changed: (than) =>
+      (move !== null && move.dm !== than.dm) ||
+      quantity !== than.quantity ||
+      !samePortion(effectivePortion, than.portion),
+    adopt: (next) => {
+      setAmount({ portion: next.portion, quantity: next.quantity });
+      setMove(null);
+    },
+    undone: !!entry && undoneHere(db, 'foodEntries', entry),
+    base: initialBase,
+  });
+  const dirty = !!entry && changed;
   const { leave, discard } = useEntryForm({
     dirty,
     date,
@@ -443,6 +468,7 @@ function FoodLogEditor({
                       portion: effectivePortion,
                       quantity,
                       move,
+                      ...(entry && { base }),
                     });
                   },
                 },
@@ -492,6 +518,7 @@ function FoodLogEditor({
         }
         group={food.source === 'bls' ? food.group : undefined}
       />
+      {conflict && <ConflictBanner onReload={conflict.reload} onKeep={conflict.keep} />}
 
       <Section>
         <SectionBody>

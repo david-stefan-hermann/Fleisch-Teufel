@@ -130,7 +130,8 @@ kind="training"`: its photo, or the dumbbell placeholder); a pinned sport or tra
   always computes, a package and "Training eintragen" compute on their page; `addActivityToTraining`,
   `addActivityToTrainingLog` or `addActivityToTrainingGroup`, then `returnFromInto`); editing "Änderungen übernehmen" plus
   trash. A new entry is reported as „„Joggen“ eingetragen“ with undo (`notifyLogged`), a changed one with „„Joggen“ geändert“ and
-  undo (`notifyChanged`), as every changed entry.
+  undo (`notifyChanged`), as every changed entry. Changed elsewhere while it is open: `useStoredEntry`
+  ([`navigation.md`](navigation.md)).
 - Head: one ⋯ (`HeadMenu`, always, also with the pin as its only item) ["Bearbeiten" for an own sport, save, Anpinnen,
   separator, "Eintrag löschen" for an entry or "Sportart löschen" for an own sport]. The two items of an own sport show
   only while a new training is logged, never on an entry; the form keeps what was typed while the dialog changes the

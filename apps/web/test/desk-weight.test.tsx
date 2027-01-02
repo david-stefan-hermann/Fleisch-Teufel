@@ -80,7 +80,9 @@ describe('the dialog from everywhere', () => {
     fireEvent.click(button('Eintragen'));
     await waitFor(() => expect(close).toHaveBeenCalled());
     expect((await stored(TODAY))!.kg).toBe(79.4);
-    expect(toasts.success).toHaveBeenCalledWith('79,4 kg eingetragen');
+    expect(toasts.undo).toHaveBeenCalledWith('79,4 kg eingetragen', expect.any(Function));
+    toasts.undo.mock.calls[0]![1]();
+    await waitFor(async () => expect((await stored(TODAY))!.deleted).toBe(true));
   });
 
   it('shows the stored value when the same day is opened again after a change', async () => {
@@ -95,6 +97,53 @@ describe('the dialog from everywhere', () => {
     await act(() => new Promise((r) => setTimeout(r, 100)));
     rerender(<WeightDialog entry={{ date: TODAY, kg: 81 }} onClose={close} />);
     expect((await field()).value).toBe('81,00');
+  });
+
+  it('follows a change from elsewhere while untouched, asks once something was typed', async () => {
+    await writeWeight(sessionDb, TODAY, 80);
+    render(<WeightDialog entry={{ date: TODAY, kg: 80 }} onClose={vi.fn()} />);
+    const field = await screen.findByLabelText<HTMLInputElement>('Genauer Wert');
+    const elsewhere = (kg: number) => act(async () => void (await writeWeight(sessionDb, TODAY, kg)));
+    await elsewhere(81);
+    await waitFor(() => expect(field.value).toBe('81,00'));
+    expect(screen.queryByRole('alert')).toBeNull();
+
+    fireEvent.change(field, { target: { value: '79' } });
+    // Another day's weight is nothing of this one.
+    await act(async () => void (await writeWeight(sessionDb, addDays(TODAY, -1), 90)));
+    await elsewhere(82);
+    await screen.findByRole('alert');
+    expect(field.value).toBe('79');
+    fireEvent.click(button('Meine Änderungen behalten'));
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(field.value).toBe('79');
+    await elsewhere(83);
+    await screen.findByRole('alert');
+    fireEvent.click(button('Neu laden'));
+    expect(field.value).toBe('83,00');
+  });
+
+  it('a weight deleted elsewhere is never brought back by the open dialog', async () => {
+    const { record } = await writeWeight(sessionDb, TODAY, 80);
+    render(<WeightDialog entry={{ date: TODAY, kg: 80 }} onClose={vi.fn()} />);
+    fireEvent.change(await screen.findByLabelText('Genauer Wert'), { target: { value: '79' } });
+    await act(() => deleteWeights(sessionDb, [record.id]));
+    expect(await screen.findByText('Gewicht nicht gefunden')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Änderungen übernehmen' })).toBeNull();
+  });
+
+  it('a typed new weight stays when another last one arrives', async () => {
+    await writeWeight(sessionDb, addDays(TODAY, -2), 80);
+    render(<WeightDialog entry="new" onClose={vi.fn()} />);
+    const field = await screen.findByLabelText<HTMLInputElement>('Genauer Wert');
+    await waitFor(() => expect(field.value).toBe('80,00'));
+    await act(async () => void (await writeWeight(sessionDb, addDays(TODAY, -1), 81)));
+    await waitFor(() => expect(field.value).toBe('81,00'));
+    fireEvent.change(field, { target: { value: '79' } });
+    await act(async () => void (await writeWeight(sessionDb, addDays(TODAY, -1), 82)));
+    await act(() => new Promise((r) => setTimeout(r, 50)));
+    expect(field.value).toBe('79');
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('changes and deletes a stored one with the way back', async () => {

@@ -6,23 +6,22 @@ Spalten: **Entwurf** = Getipptes übersteht Verlassen und Neuladen. **Frage** = 
 
 ## Einzeleintrag
 
-**Regel:** kein Entwurf; Frage bei geändertem Eintrag (nicht beim neuen Eintragen); Rückgängig immer; Konflikt: ein unberührtes Formular zeigt den neuen Stand, ein geändertes meldet ihn.
+**Regel:** kein Entwurf (außer neu unter "Eingeben"); Frage bei geändertem Eintrag (nicht beim neuen Eintragen); Rückgängig immer; Konflikt: ein unberührtes Formular zeigt den neuen Stand, ein geändertes meldet ihn.
 
-| Seite                               | Entwurf                                     | Frage                         | Rückgängig                         | Konflikt |
-| ----------------------------------- | ------------------------------------------- | ----------------------------- | ---------------------------------- | -------- |
-| Lebensmittel-Eintrag                | teilweise (nur auf dem Weg zu "Bearbeiten") | ja                            | ja                                 | **nein** |
-| Sport-Eintrag                       | nein                                        | ja                            | ja                                 | **nein** |
-| "Schnell schätzen"-Eintrag ändern   | nein                                        | ja                            | ja                                 | **nein** |
-| Neu unter "Eingeben" (Seite Foto)   | nein                                        | **nein**                      | ja                                 | entfällt |
-| Schritte                            | nein                                        | ja                            | ja                                 | **nein** |
-| Gewichts-Dialog (Handy und Desktop) | nein                                        | nein (Dialog mit "Abbrechen") | **teilweise** (neues Gewicht ohne) | **nein** |
+| Seite                               | Entwurf                                     | Frage                         | Rückgängig | Konflikt |
+| ----------------------------------- | ------------------------------------------- | ----------------------------- | ---------- | -------- |
+| Lebensmittel-Eintrag                | teilweise (nur auf dem Weg zu "Bearbeiten") | ja                            | ja         | ja       |
+| Sport-Eintrag                       | nein                                        | ja                            | ja         | ja       |
+| "Schnell schätzen"-Eintrag ändern   | nein                                        | ja                            | ja         | ja       |
+| Neu unter "Eingeben" (Seite Foto)   | ja (30 Minuten)                             | entfällt (bleibt liegen)      | ja         | entfällt |
+| Schritte                            | nein                                        | ja                            | ja         | ja       |
+| Gewichts-Dialog (Handy und Desktop) | nein                                        | nein (Dialog mit "Abbrechen") | ja         | ja       |
 
 Quellen:
 
-- Konflikt Lebensmittel, Sport, Schnelleintrag, Schritte (Startwerte bleiben stehen): `features/foods/FoodLogPage.tsx:274`, `features/exercise/SportPage.tsx:167`, `features/foods/QuickAddPage.tsx:55`, `features/steps/StepsPage.tsx:54`
-- Konflikt Gewicht: `features/progress/WeightDialog.tsx:58`
-- Frage bei "Eingeben" (nur Seitenzustand, kein Wächter): `features/ai/usePhotoFlow.ts:64`
-- Rückgängig Gewicht: `features/progress/WeightDialog.tsx:82`
+- Konflikt (alle fünf): `hooks/useStoredEntry.ts`
+- Entwurf bei "Eingeben": `features/foods/quickDraft.ts`
+- Rückgängig Gewicht: `notifyWeight` in `lib/notifyWeight.ts`
 - Entwurf Lebensmittel: `features/foods/foodLogDraft.ts:22`
 
 ## Gruppe im Tagebuch
@@ -108,13 +107,13 @@ Quellen:
 
 ## Entschieden (2027-01-02)
 
-**V1. Ein offener Eintrag wurde auf dem anderen Gerät geändert.** Heute merkst du nichts: Die Seite zeigt die alten Werte, und wenn du speicherst, sind die neuen weg. Betrifft Lebensmittel, Sport, Schnelleintrag, Schritte, Gewicht.
+**V1. Ein offener Eintrag wurde auf dem anderen Gerät geändert.** Heute merkst du nichts: Die Seite zeigt die alten Werte, und wenn du speicherst, sind die neuen weg. Betrifft Lebensmittel, Sport, Schnelleintrag, Schritte, Gewicht. **Umgesetzt 2027-01-02.**
 
 - [x] Unberührt: neuen Stand zeigen. Geändert: Hinweis wie bei Gruppen. (Empfehlung) mittel
 - [ ] Nur den neuen Stand zeigen, solange nichts geändert ist. klein
 - [ ] So lassen.
 
-**V2. Neues Gewicht hat kein "Rückgängig".** Essen und Training haben es nach jedem Eintragen. Beim Gewicht nur, wenn ein Wert ersetzt wird (`docs/features/weight-and-energy.md:58`).
+**V2. Neues Gewicht hat kein "Rückgängig".** Essen und Training haben es nach jedem Eintragen. Beim Gewicht nur, wenn ein Wert ersetzt wird (`docs/features/weight-and-energy.md`). **Umgesetzt 2027-01-02.**
 
 - [x] Auch beim neuen Gewicht. (Empfehlung) klein
 - [ ] So lassen.
@@ -122,7 +121,7 @@ Quellen:
 **V3. Getipptes unter "Eingeben" geht beim Zurück ohne Frage verloren.**
 
 - [ ] Wie im Meal fragen, sobald etwas getippt ist. (Empfehlung) klein
-- [x] Stattdessen als Entwurf behalten. mittel
+- [x] Stattdessen als Entwurf behalten. mittel. **Umgesetzt 2027-01-02:** 30 Minuten ab der letzten Änderung, wie die Zwischenablage, mit Knopf "Entwurf löschen" im Formular und "Rückgängig".
 - [ ] So lassen.
 
 **V4. Die Frage beim neu Eintragen.** "Meal eintragen" und "Training eintragen" fragen nach Änderungen, ein neues Lebensmittel oder eine Sportart nicht. Gewollt (`docs/features/navigation.md:72`): Dort ist nur eine Menge eingestellt.

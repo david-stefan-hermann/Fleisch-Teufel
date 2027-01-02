@@ -73,6 +73,12 @@ One memory for every page; no page keeps a position of its own and the router's 
   put back to what it was is no change. Never asked: logging something new, saving, deleting, "Bearbeiten" of the own
   food (amount and picked meal are stashed) and the redirect of a pinned quick entry to `/entry`
   (`test/entry-discard-twin.test.tsx`).
+- The entry changes while its page is open (a sync, a card beside it on a computer): `useStoredEntry` (`hooks/`), also in the
+  weight dialog. Untouched, the form shows the new state; with a change of the person's own `ConflictBanner` asks. Compared is
+  what the form shows, never `updatedAt`: the same content again, a pin, another field and a value that is stored by now ask
+  nothing, and neither does "Rückgängig" on this device (`undoneHere`, `db/change.ts`): what was typed stays. The way through "Bearbeiten" of the
+  own food keeps the state the form stood on. Deleted elsewhere, the page is `NotFoundPage` and what was typed goes with
+  it, as on the group pages; a save in that moment leaves it deleted (`test/entry-discard-twin.test.tsx`).
 - "Änderungen übernehmen" of an entry page is disabled by the same check while nothing differs; logging something new
   is possible at once.
 - Pinning never takes over or drops what the form holds, as on the group and package pages: the changes stay unsaved.

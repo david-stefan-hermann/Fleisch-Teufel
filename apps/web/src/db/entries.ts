@@ -240,15 +240,16 @@ export async function saveExercise(
     );
     await patchRecord(db, 'exerciseEntries', existing.id, Object.fromEntries(changed));
   } else if (existing)
-    await saveRecord(db, 'exerciseEntries', {
-      ...existing,
+    // Over the record as stored: one deleted meanwhile stays deleted.
+    await upsertRecord(db, 'exerciseEntries', existing.id, (now = existing) => ({
+      ...now,
       ...data,
-      groupId: existing.groupId ?? null,
-      groupName: existing.groupName ?? null,
-      photoIds: existing.photoIds ?? null,
-      templateId: data.templateId === undefined ? (existing.templateId ?? null) : data.templateId,
-      date: existing.date,
-    });
+      groupId: now.groupId ?? null,
+      groupName: now.groupName ?? null,
+      photoIds: now.photoIds ?? null,
+      templateId: data.templateId === undefined ? (now.templateId ?? null) : data.templateId,
+      date: now.date,
+    }));
   else
     await saveRecord(db, 'exerciseEntries', {
       ...data,
