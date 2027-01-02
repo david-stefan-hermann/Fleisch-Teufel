@@ -11,7 +11,7 @@ import { useNavigate, useParams, useRouter, useSearch } from '@tanstack/react-ro
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useCallback, useEffect, useState } from 'react';
 import { notify } from '@/lib/notify';
-import { notifyChanged, notifySaved } from '@/lib/notifyChanged';
+import { notifyChanged, notifyNewSaved, notifySaved } from '@/lib/notifyChanged';
 import { useDb } from '@/app/session';
 import { ConflictBanner } from '@/components/ConflictBanner';
 import { DashedAddButton } from '@/components/tappable';
@@ -273,7 +273,7 @@ function DiaryTrainingForm({
     }
     // An update of a training deleted meanwhile made a new one: said like "Als neues Training speichern".
     if (saved.templateId === templateId) notifySaved(db, name, saved.change);
-    else notify.success(`„${name}“ gespeichert`);
+    else notifyNewSaved(db, name, saved.change);
     leave();
     activities.dismiss();
     goBackOr(router.history, 1, back);
@@ -442,7 +442,7 @@ function DiaryTrainingForm({
       </Section>
       <DiscardDialog
         open={blocker.status === 'blocked'}
-        name={title}
+        name={name}
         apply
         canSave={valid}
         onKeepEditing={() => blocker.reset?.()}

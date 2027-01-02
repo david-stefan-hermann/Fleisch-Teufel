@@ -160,7 +160,8 @@ meal, except through its save item.
   (keeping its name). The update writes only what differs:
   - Ingredients only while the group is not its meal (`groupMatchesMeal`), so a half portion with a new photo never
     halves the meal. When they move the meal's total amount by more than 15 % (`changesAmount`; grams, or kcal when an
-    ingredient has no weight), `ConfirmDialog` asks first and names the old and the new amount. The cooked weight moves
+    ingredient has no weight), `ConfirmDialog` asks first and names the old and the new amount (`useAmountCheck`, shared
+    with the AI review). The cooked weight moves
     with the total amount, so the values per 100 g cooked stay right.
   - The photo added to the group replaces the meal's, of several the last (`addedPhotoId` in `db/draftPhotos.ts`),
     also one an earlier "Änderungen übernehmen" already gave the entries. Whether it was added after logging, and is newer than

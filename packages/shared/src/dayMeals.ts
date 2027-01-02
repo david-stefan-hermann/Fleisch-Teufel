@@ -4,7 +4,7 @@
  * entries the app logs into such a meal name it by that id.
  * Pure: no clock and no database, times are read in the device's time zone.
  */
-import { addDays, nightEndHour, parseISODate, toISODate, type ISODate } from './dates.js';
+import { addDays, nightEndHour, parseISODate, toISODate, today, type ISODate } from './dates.js';
 import { dayId, type DiaryMeal, type DiaryMealBolus, type FoodEntry } from './schemas.js';
 
 /** A new meal starts when the last entry is older than this. */
@@ -117,6 +117,29 @@ export function newMealEatenAt(
     date,
     names.findIndex((n) => fold(n) === fold(name)),
   );
+}
+
+const minuteStart = (at: number) => Math.floor(at / 60_000) * 60_000;
+
+/**
+ * The time of a new meal made from entries that are already logged: when a meal of the day begins in the
+ * same minute, one minute later, so the new one stands below it (equal times are ordered by `slot`). Never
+ * into the next app day: in its last minute the new meal stays there, a millisecond behind.
+ */
+export function eatenAtBehind(
+  date: ISODate,
+  eatenAt: number,
+  others: readonly { eatenAt: number }[],
+  dayStartHour?: number | null,
+): number {
+  let at = eatenAt;
+  for (;;) {
+    const tied = others.filter((m) => minuteStart(m.eatenAt) === minuteStart(at)).map((m) => m.eatenAt);
+    if (tied.length === 0) return at;
+    const next = minuteStart(at) + 60_000;
+    if (today(new Date(next), dayStartHour) !== date) return Math.max(at, ...tied.map((t) => t + 1));
+    at = next;
+  }
 }
 
 /** The first of the standard names the day does not have yet. */

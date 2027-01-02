@@ -92,6 +92,9 @@ Paths are relative to `apps/web/src` unless they start with `packages/`.
   deletion since then stays („„<Name>“ inzwischen neu geändert“). The save dropped the draft, so none comes back; a draft
   begun after the save gets the `ConflictBanner`. A new thing, and a save that changed nothing, says „„<Name>“ gespeichert“ without
   undo. Logged meals and trainings are touched by neither (`test/edit-undo-twin.test.tsx`).
+- A meal or training newly saved from what is there ("Als Meal speichern" of the diary, the clipboard, the week plan, a
+  group page or an AI review, "Als Training speichern" of a card, a package or the clipboard) says „„<Name>“ gespeichert“;
+  on the desktop every one of them offers "Rückgängig" (`notifyNewSaved`), as the desktop lists do, the phone does not.
 - Removing an ingredient (the red trash of `IngredientCard`) is `useRemoveWithUndo`
   (`hooks/useRemoveWithUndo.ts`, shared with every editor and both log views): gone at once, toast
   „„…“ entfernt“ with undo, which puts it back at its place in the draft as it is then (later edits stay). The undo

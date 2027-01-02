@@ -332,6 +332,18 @@ describe('group page and package page name alike (H4-b)', () => {
     expect(await places.package.listed()).toBe('Push Day neu');
   });
 
+  it.each(['group', 'package'] as const)('%s: "Änderungen verwerfen?" names the new name', async (kind) => {
+    await places[kind].open();
+    const dialog = await openRename();
+    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Name' }), { target: { value: 'Neu' } });
+    // The way back is held from here on: the page draws the question with the rename.
+    blocker.status = 'blocked';
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Übernehmen' }));
+    const question = await screen.findByRole('dialog', { name: 'Änderungen verwerfen?' });
+    expect(question.textContent).toContain('Neu');
+    expect(question.textContent).not.toContain(places[kind].name);
+  });
+
   it.each(['group', 'package'] as const)(
     '%s: a renamed draft meets a change from another device: the conflict banner',
     async (kind) => {

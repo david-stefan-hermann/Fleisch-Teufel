@@ -21,7 +21,7 @@ import { WeightInputFields } from './WeightInputFields';
 export function ProfilePage() {
   const settings = useSettings();
   if (!settings) return null;
-  return <ProfileForm initial={settings} />;
+  return <ProfileForm settings={settings} />;
 }
 
 /** The fields this page owns; only these are saved (meal names or the plan changed elsewhere stay). */
@@ -33,20 +33,28 @@ const profileFields = (s: Settings) => ({
   weightRangeKg: s.weightRangeKg,
 });
 
-function ProfileForm({ initial }: { initial: Settings }) {
+type ProfileFields = ReturnType<typeof profileFields>;
+
+function ProfileForm({ settings }: { settings: Settings }) {
   const db = useDb();
-  const [s, setS] = useState<Settings>(initial);
-  const set = (patch: Partial<Settings>) => setS({ ...s, ...patch });
+  // Only what the person chose or typed; every other field follows the stored settings and is never written.
+  const [edits, setEdits] = useState<Partial<ProfileFields>>({});
+  const stored = profileFields(settings);
+  const s = { ...stored, ...edits };
+  const set = (patch: Partial<ProfileFields>) => setEdits((e) => ({ ...e, ...patch }));
+  const patch: Partial<ProfileFields> = Object.fromEntries(
+    Object.entries(edits).filter(([key, value]) => value !== stored[key as keyof ProfileFields]),
+  );
   const today = useToday();
   const { run, busy } = useSubmitting();
   const age = s.birthDate ? ageOn(s.birthDate, today) : null;
-  const dirty = JSON.stringify(profileFields(s)) !== JSON.stringify(profileFields(initial));
+  const dirty = Object.keys(patch).length > 0;
   const { blocker, close } = useSettingsForm(dirty, '/more');
   const heightError = rangeError(s.heightCm, LIMITS.heightCm, 'cm');
   const valid = heightError === null;
 
   async function save() {
-    const change = await changing(db, [db.settings], () => saveSettings(db, profileFields(s)));
+    const change = await changing(db, [db.settings], () => saveSettings(db, patch));
     notifyChanged(db, 'Profil', change);
   }
 

@@ -1,4 +1,5 @@
 import { notify } from '@/lib/notify';
+import { notifyNewSaved } from '@/lib/notifyChanged';
 import { useDb } from '@/app/session';
 import { HeadMenu, type HeadMenuGroup } from '@/components/HeadMenu';
 import { IconClipboardClear, IconShare } from '@/components/icons';
@@ -15,6 +16,7 @@ import {
 import { describe } from '@/features/exercise/training';
 import type { UserDb } from '@/db/dexie';
 import { MAX_TRAINING_ITEMS, saveMealFromItems, saveTraining } from '@/db/entries';
+import { deleteRecord } from '@/db/write';
 import { fmt0, fmtActivities, fmtIngredients } from '@/lib/format';
 import { entryAmountLabel } from './MealCard';
 
@@ -103,8 +105,8 @@ export function clipboardGroup(db: UserDb, clipboard: AnyClipboard): HeadMenuGro
             thing: 'Meal',
             defaultName: food.name,
             onSaveNew: async (name) => {
-              await saveMealFromItems(db, name, food.items, food.photoIds?.[0] ?? null);
-              notify.success(`„${name}“ gespeichert`);
+              const id = await saveMealFromItems(db, name, food.items, food.photoIds?.[0] ?? null);
+              notifyNewSaved(db, name, () => deleteRecord(db, 'meals', id));
             },
           },
         },
@@ -119,8 +121,8 @@ export function clipboardGroup(db: UserDb, clipboard: AnyClipboard): HeadMenuGro
             disabled: training.parts.length > MAX_TRAINING_ITEMS,
             onSaveNew: async (name) => {
               const paste = await trainingPaste(db, training);
-              await saveTraining(db, { name, items: paste.items, photoId: paste.photoId });
-              notify.success(`„${name}“ gespeichert`);
+              const id = await saveTraining(db, { name, items: paste.items, photoId: paste.photoId });
+              notifyNewSaved(db, name, () => deleteRecord(db, 'exerciseTemplates', id));
             },
           },
         },

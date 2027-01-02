@@ -1,5 +1,6 @@
 import type { Change, UserDb } from '@/db/dexie';
 import { replaces, undoChange } from '@/db/change';
+import { isDesktopNow } from '@/hooks/useDesktop';
 import { errorMessage } from './api';
 import { notify } from './notify';
 
@@ -40,4 +41,16 @@ export function notifyChanged(
 export function notifySaved(db: UserDb, name: string, change: Change): void {
   if (replaces(change)) notifyChanged(db, `„${name}“`, change);
   else notify.success(`„${name}“ gespeichert`);
+}
+
+/**
+ * After a meal or training was newly saved from what is there ("Als Meal speichern", "Als neues Training speichern"):
+ * "gespeichert", on the desktop with "Rückgängig", as its lists have it. `undo` is what the save wrote, or how to take it
+ * back. The phone has no undo here.
+ */
+export function notifyNewSaved(db: UserDb, name: string, undo: Change | (() => unknown)): void {
+  const message = `„${name}“ gespeichert`;
+  if (!isDesktopNow()) notify.success(message);
+  else if (typeof undo === 'function') notify.undo(message, () => void undo());
+  else notifyChanged(db, `„${name}“`, undo, { message });
 }

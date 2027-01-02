@@ -346,7 +346,7 @@ chosen one beside them; `areas.tsx` lists areas, cards and search words and sets
   range of the glucose page), "Zugang zu Einkaufslisten",
   "Aussehen am Desktop". The height of the phone's "Profil" and goal, "Zielgewicht" and activity (on the phone on
   "Ziele") stand on "Bedarf und Ziele".
-- **Everything applies at once**, with only its own fields written (`useSaveSetting`, `useDraft`): a card never writes back what
+- **Everything applies at once**, with only its own fields written (`useSaveSetting` in `hooks/`, `useDraft`): a card never writes back what
   another card, tab or device changed. A typed birth date is saved when the field is left, also by leaving the page,
   a reload or a hidden tab; a date typed by half or impossible is not. The limits of the glucose range (`GlucoseRangeFields`)
   go the same way, one decimal: "Von" 3 to 7, "Bis" 5 to 15 mmol/l, "Von" below "Bis"; emptied it is the default (`null`).

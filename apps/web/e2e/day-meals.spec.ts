@@ -298,8 +298,8 @@ test('a row dropped below the last meal begins a new one at the time of the entr
   const message = '„Apfel“ in neue Mahlzeit „Mittagessen“ verschoben';
   await expect(page.getByText(message, { exact: true })).toBeVisible();
   await expect(row(page, 'Mittagessen', 'Apfel')).toBeVisible();
-  // The time of the entry, not of the drop.
-  await expect(timeOf(page, 'Mittagessen')).toHaveText('12:00');
+  // The time of the entry, not of the drop: one minute later, as the meal it leaves begins at that time.
+  await expect(timeOf(page, 'Mittagessen')).toHaveText('12:01');
   await expect(row(page, 'Frühstück', 'Brot')).toBeVisible();
   await expect(row(page, 'Frühstück', 'Apfel')).toHaveCount(0);
 

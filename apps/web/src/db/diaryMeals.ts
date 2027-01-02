@@ -4,6 +4,7 @@
  */
 import {
   buildDayMeals,
+  eatenAtBehind,
   dayId,
   EXTRA_MEAL_NAME,
   groupDiaryEntries,
@@ -498,7 +499,7 @@ export async function placeEntriesInMeal(
 /**
  * Moves entries of a day into a new meal (dropped below the last one, or picked in the head of the diary
  * group page): `name`, else the next name of the day (the meals they leave still count), the time of the
- * youngest of them. Null when none of them is a live entry of that day; then nothing is written. Undo
+ * youngest of them, behind a meal of that minute (`eatenAtBehind`). Null when none of them is a live entry of that day; then nothing is written. Undo
  * with `restoreEntryMeals`.
  */
 export async function moveEntriesToNewDiaryMeal(
@@ -517,10 +518,16 @@ export async function moveEntriesToNewDiaryMeal(
     if (entries.length === 0) return null;
     const { standard, dayStartHour } = await mealNames(db);
     const youngest = Math.max(...entries.map((e) => e.loggedAt));
-    const { meal, diaryMealId } = await applyLogTarget(db, {
-      ...target,
-      create: { name, eatenAt: newMealEatenAt(date, name, standard, youngest, dayStartHour) },
-    });
+    // The meals that stay: one the entries all leave is gone, so the new one may take its time.
+    const leaving = new Set(entries.map((e) => e.id));
+    const staying = day.filter((m) => m.entries.some((e) => !leaving.has(e.id)));
+    const eatenAt = eatenAtBehind(
+      date,
+      newMealEatenAt(date, name, standard, youngest, dayStartHour),
+      staying,
+      dayStartHour,
+    );
+    const { meal, diaryMealId } = await applyLogTarget(db, { ...target, create: { name, eatenAt } });
     const into = { id: diaryMealId!, slot: meal };
     return {
       name,

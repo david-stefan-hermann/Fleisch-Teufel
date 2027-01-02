@@ -181,7 +181,9 @@ meal appears only while it has entries, so an undone new meal is gone from the d
   "Neue Mahlzeit <next name>" (`h-16`). A row dropped there (like "Mahlzeit hinzufügen" and pasting into a new meal,
   it keeps the automatic name; renaming is a tap on the name) goes through `moveEntriesToNewDiaryMeal` in one
   transaction: `prepareMealTarget` with `dm: 'new'` (so the meal it leaves still counts for `nextMealName`), time
-  the youngest `loggedAt` of the row (`newMealEatenAt`), toast "„…“ in neue Mahlzeit „<Name>“ verschoben", undo
+  the youngest `loggedAt` of the row (`newMealEatenAt`); when a meal that stays begins in that minute, one minute
+  later, so the new one stands below it (`eatenAtBehind`; in the last minute of the app day it stays in it, a
+  millisecond behind), toast "„…“ in neue Mahlzeit „<Name>“ verschoben", undo
   `restoreEntryMeals` (the empty record stays).
 - The meal's page (`/diary-meal`, card "Einträge") sorts its rows the same way in a `SortableDndContext` of its own
   (no other meal to drop on; the row itself lifts, as in the training card).
