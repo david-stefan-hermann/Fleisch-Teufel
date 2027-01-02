@@ -199,15 +199,16 @@ describe('withFormer', () => {
   const result = () => withFormer(buildGroups({ unit, open: undefined, past: days }), days);
 
   it('gathers what no exercise of the sheet shows, by name, and leaves out what holds nothing', () => {
-    const { former } = result();
+    const { former, others } = result();
     expect(former.map((g) => [g.kind, g.name, g.lines, g.keys])).toEqual([
       ['former', 'Beinpresse', ['W1', '1'], []],
-      ['former', 'Sprünge', ['1'], []],
     ]);
+    // An exercise of one day only stands by its day, not among those the plan lost.
+    expect([...others].map(([id, rows]) => [id, rows.map((r) => r.exerciseId)])).toEqual([['s2', ['extra']]]);
     // Also what was typed and not ticked.
     expect(dayCell(former[0]!, days[1]!, '1')).toEqual({ l: '85', r: '10' });
     expect(dayRow(former[0]!, days[0]!)?.exerciseId).toBe('gone');
-    expect(dayRow(former[1]!, days[1]!)).toBeUndefined();
+    expect(dayRow(former[0]!, done('s0', '2026-12-10', []))).toBeUndefined();
   });
 
   it('gives an exercise the lines earlier days have beyond it, warm-up sets too', () => {
